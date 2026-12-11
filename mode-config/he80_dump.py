@@ -5,9 +5,10 @@
     he80_dump.py dump OUT.json         read key matrix, travel and macros of all 3 modes
     he80_dump.py compare EXPORT.json   read them and compare with a NuPhy IO export
     he80_dump.py diff A.json B.json    offline: what changed between two dumps
-    he80_dump.py apply MODE.json       show what would change to make the keyboard hold
-                                       this mode file's keys, travel and macros (dry run)
-    he80_dump.py apply MODE.json --write     ... and write it
+    he80_dump.py apply MODE            show what would change to make the keyboard hold
+                                       this mode file's keys, travel and macros (dry run);
+                                       MODE is a NuPhy IO export or a nuphy_cfg.py TOML
+    he80_dump.py apply MODE --write    ... and write it
     he80_dump.py restore BACKUP.json [--write]   put a dump or backup back (all 3 modes)
 
 Options: --pid 0xa011 (default, HE80 by cable), --hidraw /dev/hidrawN.
@@ -198,7 +199,12 @@ def mode_of(doc):
 
 
 def want_from_mode_file(current, path):
-    doc = json.load(open(path))
+    if path.endswith(".toml"):               # a nuphy_cfg.py TOML: encode it first
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import nuphy_cfg
+        doc = json.loads(nuphy_cfg.encode(open(path).read()))
+    else:
+        doc = json.load(open(path))
     mode = mode_of(doc)
     want = dict(current)
     for name, (_, per_mode, field) in REGIONS.items():
