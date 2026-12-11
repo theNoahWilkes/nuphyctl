@@ -212,12 +212,6 @@ def want_from_mode_file(current, path):
         if len(new) != per_mode:
             raise SystemExit(f"field {field} is {len(new)} bytes, expected {per_mode}")
         cur = bytearray.fromhex(current[name])
-        if name == "travel":
-            # Bits 5-7 of each record's first byte differ between exports of the same
-            # settings and their meaning is unknown: keep whatever the keyboard holds.
-            old = cur[mode * per_mode:(mode + 1) * per_mode]
-            new = bytearray(new)
-            new[0::8] = bytes((n & 0x1F) | (o & 0xE0) for n, o in zip(new[0::8], old[0::8]))
         cur[mode * per_mode:(mode + 1) * per_mode] = new
         want[name] = cur.hex()
     return want, f"M{mode + 1}"
