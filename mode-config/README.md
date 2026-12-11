@@ -51,6 +51,9 @@ sudo python3 he80_dump.py restore he80-backup-....json --write
 ```
 
 `apply` takes a mode file (a NuPhy IO export, or one made by `nuphy_cfg.py
-encode`) and touches only that file's mode. It writes keys, travel and macros;
-lighting, settings and the DKS, Toggle, Mod-Tap and Rapid Shift tables are not
-reachable this way, and it refuses a change that involves such a key.
+encode`) and touches only that file's mode. It covers keys, travel, macros,
+per-key colours, DKS, Mod-Tap, Toggle, the mode name and the settings block
+(tick rate, lockouts, lights); `--only settings,colors` limits it. The command
+set comes from the NuPhy IO web app, see `NUPHYIO_PROTOCOL.md`. Factory reset,
+calibration and the first four bytes of a settings block (byte 0 enters the
+firmware loader) are never written.
