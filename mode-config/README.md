@@ -33,15 +33,24 @@ This directory is new work, but it stands on the rest of this repository:
   record and the macro region described in `FORMAT.md` come from that work, done on an
   Air60 HE over USB HID. The exported files turn out to carry the same structures.
 
-## Reading the keyboard directly (experimental)
+## Talking to the keyboard directly (experimental)
 
-`he80_dump.py` reads the key matrix, travel table and macros straight off the
-keyboard over USB on Linux, using the read commands that yoshintame/nuphyctl
-sends to the Air60 HE. It never writes. Untested on real hardware so far.
+`he80_dump.py` reads the key matrix, travel table and macros straight off an
+HE80 over USB on Linux, and can write them back, using the commands and write
+rules that yoshintame/nuphyctl uses on the Air60 HE. Reads are confirmed on an
+HE80 with firmware 1.23.
 
 ```sh
 sudo python3 he80_dump.py                      # firmware and current mode
 sudo python3 he80_dump.py compare EXPORT.json  # does the keyboard match an export?
 sudo python3 he80_dump.py dump before.json     # save a dump
 python3 he80_dump.py diff before.json after.json
+sudo python3 he80_dump.py apply MODE.json            # dry run: what would change
+sudo python3 he80_dump.py apply MODE.json --write    # back up, write, read back
+sudo python3 he80_dump.py restore he80-backup-....json --write
 ```
+
+`apply` takes a mode file (a NuPhy IO export, or one made by `nuphy_cfg.py
+encode`) and touches only that file's mode. It writes keys, travel and macros;
+lighting, settings and the DKS, Toggle, Mod-Tap and Rapid Shift tables are not
+reachable this way, and it refuses a change that involves such a key.

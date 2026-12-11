@@ -1,16 +1,24 @@
 #!/usr/bin/env python3
-"""Read-only memory dump of a NuPhy HE keyboard over USB (Linux hidraw).
+"""Talk to a NuPhy HE80 over USB (Linux hidraw): dump its memory, apply a mode file.
 
     he80_dump.py                       find the keyboard, print firmware and mode
     he80_dump.py dump OUT.json         read key matrix, travel and macros of all 3 modes
     he80_dump.py compare EXPORT.json   read them and compare with a NuPhy IO export
     he80_dump.py diff A.json B.json    offline: what changed between two dumps
+    he80_dump.py apply MODE.json       show what would change to make the keyboard hold
+                                       this mode file's keys, travel and macros (dry run)
+    he80_dump.py apply MODE.json --write     ... and write it
+    he80_dump.py restore BACKUP.json [--write]   put a dump or backup back (all 3 modes)
 
 Options: --pid 0xa011 (default, HE80 by cable), --hidraw /dev/hidrawN.
 
-It only ever sends the read commands listed in READ_CMDS. They are the ones
-yoshintame/nuphyctl (src/he/protocol.rs, MIT) sends to the Air60 HE; whether the
-HE80 answers them the same way is what this script is for finding out.
+Reads use only the commands in READ_CMDS, writes only those in WRITE_CMDS, with
+the packet format and the write rules of yoshintame/nuphyctl (src/he/, MIT),
+which was checked on the Air60 HE. Reads are confirmed on an HE80 (firmware
+1.23). Before any write the whole state is saved to he80-backup-<time>.json;
+only entries that differ are sent; afterwards everything is read back and
+compared. Lighting, settings, DKS, Toggle and Mod-Tap tables are not reachable
+this way: a key that uses them is left alone.
 Standard library only. Needs read/write access to the hidraw node: run with
 sudo, or install udev/70-nuphyctl.rules from this repository.
 """
@@ -22,15 +30,84 @@ GET_INFO, GET_BASE = 3, 4
 # name: (read command, bytes per mode, export field)
 REGIONS = {"matrix": (8, 2048, "k"), "travel": (160, 1024, "r"), "macros": (12, 2048, "h")}
 READ_CMDS = {GET_INFO, GET_BASE} | {c for c, _, _ in REGIONS.values()}
+# name: (write command, entry size, writable bytes per segment, segment size)
+WRITES = {"matrix": (9, 3, 384, 512), "travel": (161, 8, 1024, 1024), "macros": (13, 4, 2048, 2048)}
+WRITE_CMDS = {w[0] for w in WRITES.values()}
+WRITE_PID = 0xA011
+WRITE_FIRMWARE = range(110, 140)        # the range nuphyctl checked its writes against
+PLAIN_KINDS = (0x00, 0x10, 0x30, 0x70, 0xF0)   # actions that need no table we cannot write
 
 
-def packet(cmd, addr, length):
-    if cmd not in READ_CMDS:
-        raise SystemExit(f"refusing to send command {cmd}: not a known read")
+def packet(cmd, addr, length, data=b""):
+    if not (cmd in READ_CMDS and not data) and not (cmd in WRITE_CMDS and data):
+        raise SystemExit(f"refusing to send command {cmd}: not a known read or write")
+    if length > CHUNK or len(data) > CHUNK or (data and len(data) != length):
+        raise SystemExit("bad packet length")
     p = bytearray(REPORT)
     p[0], p[1], p[4], p[5], p[6] = 0x55, cmd, length, addr & 0xFF, addr >> 8
+    p[8:8 + len(data)] = data
     p[3] = sum(p[4:]) & 0xFF
     return bytes(p)
+
+
+def frozen(action):
+    """Firmware loader and factory reset keys: never written, never replaced."""
+    return action[0] == 0xF0 and action[1] in (0x07, 0x08)
+
+
+def plan_writes(current, want, restoring=False):
+    """(problems, notes, writes). writes = [(region, addr, bytes)], entries that differ only."""
+    problems, notes, writes = [], [], []
+    for name, (_, unit, writable, segment) in WRITES.items():
+        cur, new = bytes.fromhex(current[name]), bytes.fromhex(want[name])
+        assert len(cur) == len(new) == REGIONS[name][1] * 3
+        limit = CHUNK // unit * unit
+        for at in range(0, len(cur), unit if name != "matrix" else 1):
+            seg, within = divmod(at, segment)
+            if name == "matrix" and (within >= writable or within % unit):
+                if within >= writable and cur[at] != new[at]:
+                    problems.append(f"matrix layer {seg} byte {within} differs outside the 128 key slots"
+                                    f" ({cur[at]:02x} -> {new[at]:02x}); this tool never writes there")
+                continue
+            a, b = cur[at:at + unit], new[at:at + unit]
+            if a == b:
+                continue
+            if name == "matrix":
+                where = f"M{seg // 4 + 1} layer {seg % 4} slot {within // 3}"
+                if frozen(a) or frozen(b):
+                    problems.append(f"{where}: {a.hex(' ')} -> {b.hex(' ')} touches a firmware-loader or reset key")
+                    continue
+                if not restoring and (a[0] not in PLAIN_KINDS or b[0] not in PLAIN_KINDS):
+                    problems.append(f"{where}: {a.hex(' ')} -> {b.hex(' ')} involves a DKS, Toggle, Mod-Tap or"
+                                    " Rapid Shift key, whose table cannot be written over USB; change it in NuPhy IO")
+                    continue
+                notes.append(f"{where}: {a.hex(' ')} -> {b.hex(' ')}")
+            elif name == "travel":
+                notes.append(f"travel M{seg + 1} slot {within // 8}: {a.hex(' ')} -> {b.hex(' ')}")
+            last = writes[-1] if writes else None
+            if (last and last[0] == name and last[1] + len(last[2]) == at
+                    and len(last[2]) + unit <= limit and last[1] // segment == seg):
+                last[2].extend(b)
+            else:
+                writes.append([name, at, bytearray(b)])
+        if name == "macros":
+            for m in range(3):
+                n = sum(len(w[2]) for w in writes if w[0] == name and w[1] // segment == m)
+                if n:
+                    notes.append(f"macros M{m + 1}: {n} bytes rewritten")
+    return problems, notes, [(n, a, bytes(d)) for n, a, d in writes]
+
+
+def check_chunk(name, addr, data):
+    """The rules every write must pass, whoever planned it (nuphyctl's Region::check_write)."""
+    _, unit, writable, segment = WRITES[name]
+    within = addr % segment
+    ok = (0 < len(data) <= CHUNK and within % unit == 0 and len(data) % unit == 0
+          and addr + len(data) <= REGIONS[name][1] * 3 and within + len(data) <= writable)
+    if name == "matrix" and ok:
+        ok = not any(frozen(data[i:i + 3]) for i in range(0, len(data), 3))
+    if not ok:
+        raise SystemExit(f"internal error: refusing {name} write at {addr} ({len(data)} bytes)")
 
 
 def first_usage(desc):
@@ -76,8 +153,8 @@ class Keyboard:
     def __init__(self, fd):
         self.fd = fd
 
-    def transact(self, cmd, addr, length, timeout=1.0):
-        pkt = packet(cmd, addr, length)
+    def transact(self, cmd, addr, length, data=b"", timeout=1.0):
+        pkt = packet(cmd, addr, length, data)
         for _ in range(3):
             os.write(self.fd, b"\0" + pkt)          # report id 0
             end = time.monotonic() + timeout
@@ -97,6 +174,89 @@ class Keyboard:
             n = min(CHUNK, size - len(out))
             out += self.transact(cmd, addr + len(out), n)[:n]
         return bytes(out)
+
+
+    def write(self, name, addr, data):
+        check_chunk(name, addr, data)
+        self.transact(WRITES[name][0], addr, len(data), data)
+
+
+def firmware_number(info):
+    digits = f"{info[1]:02x}{info[0]:02x}"
+    return int(digits) if digits.isdigit() else None
+
+
+def mode_of(doc):
+    """Which mode a NuPhy IO mode file was exported from, by its layer padding bytes."""
+    k = base64.b64decode(doc["k"])
+    layers = [k[i * 512 + 511] for i in range(4)]
+    first = layers[0] & 0x0F
+    if (len(k) != 2048 or first not in (0, 4, 8)
+            or layers != [0xF0 | (first + i) for i in range(4)]):
+        raise SystemExit(f"cannot tell which mode this file is for (padding {bytes(layers).hex(' ')})")
+    return first // 4
+
+
+def want_from_mode_file(current, path):
+    doc = json.load(open(path))
+    mode = mode_of(doc)
+    want = dict(current)
+    for name, (_, per_mode, field) in REGIONS.items():
+        new = base64.b64decode(doc[field])
+        if len(new) != per_mode:
+            raise SystemExit(f"field {field} is {len(new)} bytes, expected {per_mode}")
+        cur = bytearray.fromhex(current[name])
+        if name == "travel":
+            # Bits 5-7 of each record's first byte differ between exports of the same
+            # settings and their meaning is unknown: keep whatever the keyboard holds.
+            old = cur[mode * per_mode:(mode + 1) * per_mode]
+            new = bytearray(new)
+            new[0::8] = bytes((n & 0x1F) | (o & 0xE0) for n, o in zip(new[0::8], old[0::8]))
+        cur[mode * per_mode:(mode + 1) * per_mode] = new
+        want[name] = cur.hex()
+    return want, f"M{mode + 1}"
+
+
+def apply(kb, info, pid, want_of, do_write, restoring=False):
+    current = take_dump(kb, info)
+    want, label = want_of(current)
+    problems, notes, writes = plan_writes(current, want, restoring)
+    print(f"target: {label}")
+    travel = [n for n in notes if n.startswith("travel")]
+    if len(travel) > 16:
+        notes = [n for n in notes if n not in travel] + travel[:4] + [f"... and {len(travel) - 4} more travel records"]
+    for line in notes: print("  " + line)
+    for line in problems: print("  PROBLEM " + line)
+    if problems:
+        raise SystemExit("nothing written: resolve the problems above first")
+    if not writes:
+        print("the keyboard already holds this; nothing to write")
+        return
+    total = sum(len(d) for _, _, d in writes)
+    print(f"{len(writes)} packets, {total} bytes to write")
+    if not do_write:
+        print("dry run: nothing written. Add --write to send it.")
+        return
+    number = firmware_number(info)
+    if pid != WRITE_PID or number not in WRITE_FIRMWARE:
+        raise SystemExit(f"refusing to write: only {VID:04x}:{WRITE_PID:04x} with firmware "
+                         f"{WRITE_FIRMWARE.start}..{WRITE_FIRMWARE.stop - 1} (this one: {pid:04x}, {number})")
+    backup = time.strftime("he80-backup-%Y%m%d-%H%M%S.json")
+    with open(backup, "x") as f:
+        json.dump(current, f, indent=1)
+        f.flush(); os.fsync(f.fileno())
+    undo = f"to undo: {sys.argv[0]} restore {backup} --write"
+    print(f"backup: {backup}")
+    try:
+        for name, addr, data in writes:
+            kb.write(name, addr, data)
+        after = take_dump(kb, info)
+    except (TimeoutError, OSError) as e:
+        raise SystemExit(f"write stopped part way ({e}); {undo}")
+    bad = [n for n in REGIONS if after[n] != want[n]]
+    if bad:
+        raise SystemExit(f"verification FAILED: {', '.join(bad)} read back different from what was written; {undo}")
+    print(f"written and verified by reading back. {undo}")
 
 
 def open_keyboard(pid, node=None):
@@ -173,9 +333,23 @@ def main():
     cmd = args[0] if args else "info"
     if cmd == "diff":
         return diff(json.load(open(args[1])), json.load(open(args[2])))
-    if cmd not in ("info", "dump", "compare") or (cmd != "info" and len(args) < 2):
+    do_write = "--write" in args
+    if do_write: args.remove("--write")
+    if cmd not in ("info", "dump", "compare", "apply", "restore") or (cmd != "info" and len(args) != 2):
         raise SystemExit(__doc__)
-    kb, info = open_keyboard(int(opt.get("--pid", hex(DEFAULT_PID)), 0), opt.get("--hidraw"))
+    pid = int(opt.get("--pid", hex(DEFAULT_PID)), 0)
+    kb, info = open_keyboard(pid, opt.get("--hidraw"))
+    if cmd == "apply":
+        return apply(kb, info, pid, lambda cur: want_from_mode_file(cur, args[1]), do_write)
+    if cmd == "restore":
+        saved = json.load(open(args[1]))
+        def want(cur):
+            w = {**cur, **{n: saved[n] for n in REGIONS}}
+            m, c = bytearray.fromhex(w["matrix"]), bytes.fromhex(cur["matrix"])
+            for layer in range(12):             # bytes past the key slots are never written
+                m[layer * 512 + 384:(layer + 1) * 512] = c[layer * 512 + 384:(layer + 1) * 512]
+            return {**w, "matrix": m.hex()}, "all modes, from " + args[1]
+        return apply(kb, info, pid, want, do_write, restoring=True)
     if cmd == "info":
         return describe(info, kb.read(GET_BASE, 0, 16))
     dump = take_dump(kb, info)
