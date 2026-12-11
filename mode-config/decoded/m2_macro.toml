@@ -3,13 +3,16 @@ name = ""
 p = "18"
 v = "123"
 
-[settings]   # effect/brightness override bytes 16/17 of raw; byte 3 (checksum) is recomputed
+[settings]   # effect/brightness/disable override bytes 16/17/14 of raw; byte 3 (checksum) is recomputed
 effect = 0   # backlight effect number, 0 = per-key colours, 9 = Galaxy, ...
 brightness = 100   # backlight, 0..100
+disable = []   # any of ['win', 'alt_tab', 'alt_f4']
 raw = "aa 05 00 ed 36 40 00 00 50 04 aa bb 01 86 00 04 00 64 04 00 01 00 22 ca ff bb 00 00 80 00 ff d0 05 00 01 00 00 00 95 ff 25 00 00 00 00 01 3c 00 06 1f 04 10 10 10 10 10 10 10 10 10 10 10 58 00"
 
+# Toggle keys, used by TOGGLE(entry=n): [action that is latched, 4th byte (unknown)]
+[toggle]
+
 [raw]
-t = "00*128"
 
 [macros]   # steps: KEY down|up delay_ms. Bind with MACRO(n)
 1 = ["F down 24", "O down 3", "F up 16", "O up 40", "O down 24", "O up 1"]

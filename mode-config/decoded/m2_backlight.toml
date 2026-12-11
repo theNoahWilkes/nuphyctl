@@ -3,13 +3,16 @@ name = ""
 p = "18"
 v = "123"
 
-[settings]   # effect/brightness override bytes 16/17 of raw; byte 3 (checksum) is recomputed
+[settings]   # effect/brightness/disable override bytes 16/17/14 of raw; byte 3 (checksum) is recomputed
 effect = 0   # backlight effect number, 0 = per-key colours, 9 = Galaxy, ...
 brightness = 43   # backlight, 0..100
+disable = []   # any of ['win', 'alt_tab', 'alt_f4']
 raw = "aa 05 00 b4 36 40 00 00 50 04 aa bb 01 86 00 04 00 2b 04 00 01 00 22 ca ff bb 00 00 80 00 ff d0 05 00 01 00 00 00 95 ff 25 00 00 00 00 01 3c 00 06 1f 04 10 10 10 10 10 10 10 10 10 10 10 00 00"
 
+# Toggle keys, used by TOGGLE(entry=n): [action that is latched, 4th byte (unknown)]
+[toggle]
+
 [raw]
-t = "00*128"
 h = "00*2048"
 
 # Dynamic Keystroke entries, used by DKS(entry=n) keys. points: 4 travel points in 0.1 mm

@@ -23,7 +23,7 @@ is base64. One file holds ONE mode (M1, M2 or M3), not the whole keyboard.
 | `a` | 512 | per-key RGB: 3 bytes per matrix slot (slots 0..95 used) |
 | `m` | 256 | 6-byte entries (two key actions) used by Snap Tap / `0x92` keys |
 | `d` | 768 | Dynamic Keystroke entries, 32 x 24 bytes (see below) |
-| `t` | 128 | all zero in every sample (unknown, maybe Toggle keys) |
+| `t` | 128 | Toggle key entries: the latched 3-byte action, read as 4-byte entries (entry size is a guess from one sample) |
 | `h` | 2048 | macros (see below) |
 
 ## `k` key actions
@@ -40,6 +40,7 @@ from: the unnamed sample is M2, VALORANT is M1.
 | `10 mods usage` | keyboard key; mods bitmask LCtrl=01 LShift=02 LAlt=04 LGui=08 RCtrl=10 RShift=20 RAlt=40 RGui=80; usage = USB HID keyboard usage | confirmed |
 | `30 lo hi` | consumer-control usage (media keys) | confirmed |
 | `70 n r` | macro n (0-based), r: 01 once, 00 while held, ff toggle | confirmed for once; other modes borrowed |
+| `91 e x` | Toggle key: `t` entry e; x = 0 in sample | confirmed |
 | `90 e x` | Dynamic Keystroke: `d` entry e; x = 0 in sample | confirmed |
 | `f0 ff n` | momentary layer n (absolute) | confirmed |
 | `f0 code 00` | keyboard function (lighting, mode switch, ...) | borrowed names |
@@ -66,13 +67,17 @@ Vol+ (knob, order guessed).
 | byte | meaning | source |
 | --- | --- | --- |
 | 3 | checksum: sum of bytes 4..61, mod 256 | confirmed on all 8 samples |
+| 12 | bit 5 set in the "60 tick" export (0x01 -> 0x21) | observed once |
+| 14 | key lockouts: bit 0 disable Win, bit 1 disable Alt+Tab, bit 2 disable Alt+F4 | confirmed if the three exports were cumulative (01, 05, 07) |
+| 15 | low nibble 4 -> 6 in the "60 tick" export; high nibble 0 -> 6 in the "mid stabilization" export | observed once each |
 | 16 | backlight effect: 0 with per-key colours in use, 9 after picking Galaxy (numbers appear to follow the effect list in nuphyctl's docs) | confirmed for 0 and 9 |
-| 17 | backlight brightness, 0..100 | confirmed (100 -> 43) |
+| 17 | backlight brightness, 0..100; the Tachyon export differs from its neighbour only here (100 -> 0) | confirmed (100 -> 43) |
+| 33 | 0 -> 0x28 when the front light was set to Comet | observed once |
 | 22-24, 37-39 | look like RGB colours (side light? effect colour?) | guess |
-| 40 | drifts down between exports (0x28, 0x25, 0x24): probably battery percent | guess |
+| 40 | 0x28, 0x25, 0x24 across one evening, then 0x64 (100) in a later batch: battery percent | likely |
 | 62-63 | 0x0058 in the export made right after recording a macro (= end offset of macro data), 0 otherwise | observed once |
 
-Everything else is unknown; the tool keeps the block as hex and only patches bytes 3, 16, 17.
+Everything else is unknown; the tool keeps the block as hex and only patches bytes 3, 14, 16, 17.
 
 ## `h` macros (layout borrowed, confirmed on one macro)
 
@@ -97,5 +102,5 @@ VALORANT only the Rapid Shift / Mod-Tap keys and R carry it. Meaning unknown.
 
 ## Open questions
 
-- Rest of `f`; `p`, `v`, `t`; third byte of Mod-Tap and DKS keys; DKS hold bits; the `r` mark.
+- Rest of `f` (tick rate and stabilization encoding, front/side light block around bytes 32-39); `p`, `v`; size of `t` entries; third byte of Mod-Tap and DKS keys; DKS hold bits; the `r` mark.
 - Knob slot order (slots 96..98).

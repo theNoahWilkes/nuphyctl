@@ -12,7 +12,7 @@ File format (see FORMAT.md): a JSON object whose values are base64 blobs.
   v  3 bytes "123" (meaning unknown)       f  64 bytes mode settings / lighting
   k  4 layers x 512 bytes of key actions   r  128 x 8-byte travel records
   a  per-key RGB, 3 bytes per matrix slot  m  6-byte entries used by 0x9x keys
-  d  DKS entries, 24 bytes each   t  unknown   h  2048-byte macro region
+  d  DKS entries, 24 bytes each   t  Toggle entries   h  2048-byte macro region
 Understood parts become readable TOML; the rest is kept as hex so nothing is lost.
 """
 import base64, hashlib, json, sys, tomllib
@@ -79,6 +79,7 @@ def action_name(e: bytes) -> str:
     if kind == 0xF0 and b == 0 and a in FUNC: return FUNC[a]
     if kind == 0x93: return f"RAPIDSHIFT(entry={a}, partner={pos(b)})"   # NuPhy IO "Rapid Shift"; see [linked]
     if kind == 0x90: return f"DKS(entry={a}, arg={b})"      # see [dks]
+    if kind == 0x91: return f"TOGGLE(entry={a}, arg={b})"   # see [toggle]
     if kind == 0x92: return f"MODTAP(entry={a}, arg={b})"   # [linked] entry is [tap, hold]; arg not understood
     return "0x" + e.hex()
 
@@ -96,6 +97,9 @@ def action_bytes(s: str) -> bytes:
     if s.startswith("DKS("):
         kv = dict(p.strip().split("=") for p in s[4:-1].split(","))
         return bytes([0x90, int(kv["entry"]), int(kv["arg"])])
+    if s.startswith("TOGGLE("):
+        kv = dict(p.strip().split("=") for p in s[7:-1].split(","))
+        return bytes([0x91, int(kv["entry"]), int(kv["arg"])])
     if s.startswith("MODTAP("):
         kv = dict(p.strip().split("=") for p in s[7:-1].split(","))
         return bytes([0x92, int(kv["entry"]), int(kv["arg"])])
@@ -135,6 +139,7 @@ def travel_enc(d: dict) -> bytes:
 
 # ---- settings block f (64 bytes): only a few bytes understood -----------------
 def f_sum(f: bytes) -> int: return sum(f[4:62]) & 0xFF      # byte 3 = sum of bytes 4..61
+DISABLE = ["win", "alt_tab", "alt_f4"]                      # byte 14 bits 0, 1, 2
 
 # ---- macros (h): 32 u16 offsets, then 4-byte steps [delay_lo, delay_hi, flags, code]
 M_COUNT, M_HDR = 32, 64
@@ -212,11 +217,15 @@ def decode(path) -> str:
     L = ["# NuPhy mode config, decoded by nuphy_cfg.py. Hex values are parts not understood yet.",
          f"name = {q(raw['n'].rstrip(b'\0').decode())}",
          f"p = {q(raw['p'])}", f"v = {q(raw['v'].decode())}", "",
-         "[settings]   # effect/brightness override bytes 16/17 of raw; byte 3 (checksum) is recomputed",
+         "[settings]   # effect/brightness/disable override bytes 16/17/14 of raw; byte 3 (checksum) is recomputed",
          f"effect = {raw['f'][16]}   # backlight effect number, 0 = per-key colours, 9 = Galaxy, ...",
          f"brightness = {raw['f'][17]}   # backlight, 0..100",
+         f"disable = {json.dumps([n for i, n in enumerate(DISABLE) if raw['f'][14] >> i & 1])}   # any of {DISABLE}",
          f"raw = {q(raw['f'].hex(' '))}", "",
-         "[raw]", f"t = {q(rle_hex(raw['t']))}"]
+         "# Toggle keys, used by TOGGLE(entry=n): [action that is latched, 4th byte (unknown)]", "[toggle]"]
+    tt = raw["t"]
+    L += [f"{i} = [{q(action_name(tt[i * 4:i * 4 + 3]))}, {tt[i * 4 + 3]}]" for i in range(32) if any(tt[i * 4:i * 4 + 4])]
+    L += ["", "[raw]"]
     assert raw["f"][3] == f_sum(raw["f"]), "settings checksum rule does not hold for this file"
     mac = macros_dec(raw["h"])
     if mac is None: L.append(f"h = {q(rle_hex(raw['h']))}")
@@ -268,9 +277,13 @@ def decode(path) -> str:
 def encode(text: str) -> str:
     t = tomllib.loads(text)
     raw = {"n": t["name"].encode().ljust(56, b"\0"), "p": t["p"], "v": t["v"].encode(),
-           "t": un_rle(t["raw"]["t"])}
+           }
+    tb = bytearray(128)
+    for key, (act, x) in t.get("toggle", {}).items(): tb[int(key) * 4:int(key) * 4 + 4] = action_bytes(act) + bytes([x])
+    raw["t"] = bytes(tb)
     f = bytearray(bytes.fromhex(t["settings"]["raw"]))
     f[16], f[17] = t["settings"]["effect"], t["settings"]["brightness"]
+    f[14] = (f[14] & ~7) | sum(1 << DISABLE.index(n) for n in t["settings"]["disable"])
     f[3] = f_sum(f); raw["f"] = bytes(f)
     raw["h"] = macros_enc(t["macros"]) if "macros" in t else un_rle(t["raw"]["h"])
     d = bytearray(768)
