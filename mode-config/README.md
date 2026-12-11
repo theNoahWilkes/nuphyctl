@@ -32,3 +32,16 @@ This directory is new work, but it stands on the rest of this repository:
   meaning of the 3-byte key actions, the keyboard-function codes, the 8-byte travel
   record and the macro region described in `FORMAT.md` come from that work, done on an
   Air60 HE over USB HID. The exported files turn out to carry the same structures.
+
+## Reading the keyboard directly (experimental)
+
+`he80_dump.py` reads the key matrix, travel table and macros straight off the
+keyboard over USB on Linux, using the read commands that yoshintame/nuphyctl
+sends to the Air60 HE. It never writes. Untested on real hardware so far.
+
+```sh
+sudo python3 he80_dump.py                      # firmware and current mode
+sudo python3 he80_dump.py compare EXPORT.json  # does the keyboard match an export?
+sudo python3 he80_dump.py dump before.json     # save a dump
+python3 he80_dump.py diff before.json after.json
+```
