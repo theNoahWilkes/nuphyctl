@@ -2,7 +2,8 @@
 """Talk to a NuPhy HE80 over USB (Linux hidraw): dump its memory, apply a mode file.
 
     he80_dump.py                       find the keyboard, print firmware and mode
-    he80_dump.py dump OUT.json         read key matrix, travel and macros of all 3 modes
+    he80_dump.py dump OUT.json         read all 3 modes: key matrix, travel, macros, and
+                                       (read-only) settings, colours, DKS, Mod-Tap, Toggle, name
     he80_dump.py compare EXPORT.json   read them and compare with a NuPhy IO export
     he80_dump.py diff A.json B.json    offline: what changed between two dumps
     he80_dump.py apply MODE            show what would change to make the keyboard hold
@@ -30,7 +31,16 @@ CHUNK, REPORT = 56, 64
 GET_INFO, GET_BASE = 3, 4
 # name: (read command, bytes per mode, export field)
 REGIONS = {"matrix": (8, 2048, "k"), "travel": (160, 1024, "r"), "macros": (12, 2048, "h")}
-READ_CMDS = {GET_INFO, GET_BASE} | {c for c, _, _ in REGIONS.values()}
+# Read-only so far. Command numbers and layouts are the NuPhy IO web app's own (its names:
+# GetFunc, GetLedDefine, GetDKSInfo, GetMtKeyInfo, GetTglKeyInfo, GetAppDefine).
+# name: (read command, bytes read per mode, address step per mode, export field, offset in field)
+# The export's `f` is a whole reply packet: 8 header bytes, then 54 bytes of the settings block.
+EXTRA = {"settings": (5, 54, 64, "f", 8), "colors": (10, 512, 512, "a", 0),
+         "dks": (162, 768, 768, "d", 0), "modtap": (164, 256, 256, "m", 0),
+         "toggle": (166, 128, 128, "t", 0), "name": (241, 56, 56, "n", 0)}
+READ_CMDS = {GET_INFO, GET_BASE} | {c for c, _, _ in REGIONS.values()} | {e[0] for e in EXTRA.values()}
+# Never sent, whatever asks: 6 SetFunc (1 byte at address 0 enters the firmware loader),
+# 168/169 calibration, 238 factory reset, 242 SetAppDefine, 1/2 QuickComm, 221/222 LED sync.
 # name: (write command, entry size, writable bytes per segment, segment size)
 WRITES = {"matrix": (9, 3, 384, 512), "travel": (161, 8, 1024, 1024), "macros": (13, 4, 2048, 2048)}
 WRITE_CMDS = {w[0] for w in WRITES.values()}
@@ -285,6 +295,9 @@ def take_dump(kb, info):
     for name, (cmd, per_mode, _) in REGIONS.items():
         print(f"  reading {name}...", file=sys.stderr)
         d[name] = kb.read(cmd, 0, per_mode * 3).hex()
+    for name, (cmd, size, step, _, _) in EXTRA.items():
+        print(f"  reading {name}...", file=sys.stderr)
+        d[name] = b"".join(kb.read(cmd, m * step, size) for m in range(3)).hex()
     return d
 
 
@@ -309,6 +322,18 @@ def compare(dump, export_path):
         diffs = [i for i, (a, b) in enumerate(zip(got[best * per_mode:], want)) if a != b]
         print(f"{name:7} ({field}): closest is M{best + 1} with {len(diffs)} of {per_mode} bytes different,"
               f" first at {diffs[:8]}")
+    for name, (_, size, _, field, skip) in EXTRA.items():
+        want = base64.b64decode(doc[field])[skip:skip + size]
+        got = bytes.fromhex(dump[name])
+        hits = [m for m in range(3) if got[m * size:(m + 1) * size] == want]
+        if hits:
+            print(f"{name:8} ({field}): identical to the keyboard's " + " and ".join(f"M{m + 1}" for m in hits))
+            continue
+        best = min(range(3), key=lambda m: sum(a != b for a, b in zip(got[m * size:(m + 1) * size], want)))
+        g = got[best * size:(best + 1) * size]
+        diffs = [f"{i}: kb {a:02x} file {b:02x}" for i, (a, b) in enumerate(zip(g, want)) if a != b]
+        print(f"{name:8} ({field}): closest is M{best + 1} with {len(diffs)} of {size} bytes different: "
+              + "; ".join(diffs[:12]) + (" ..." if len(diffs) > 12 else ""))
     return ok_any
 
 
@@ -320,6 +345,12 @@ def diff(a, b):
         x, y = bytes.fromhex(a[name]), bytes.fromhex(b[name])
         for i in (i for i, (p, q) in enumerate(zip(x, y)) if p != q):
             print(f"{name} M{i // per_mode + 1} offset {i % per_mode}: {x[i]:02x} -> {y[i]:02x}")
+    for name, (_, size, _, _, _) in EXTRA.items():
+        if name not in a or name not in b:
+            continue
+        x, y = bytes.fromhex(a[name]), bytes.fromhex(b[name])
+        for i in (i for i, (p, q) in enumerate(zip(x, y)) if p != q):
+            print(f"{name} M{i // size + 1} offset {i % size}: {x[i]:02x} -> {y[i]:02x}")
 
 
 def main():
