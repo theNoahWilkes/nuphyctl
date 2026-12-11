@@ -58,11 +58,11 @@ POS = {0: "M", 1: "LSFT", 2: "K", 3: "CAPS", 4: "I", 5: "TAB", 6: "8", 7: "GRV",
        31: "2", 32: "F10", 33: "F2", 34: "LALT", 36: "SLSH", 37: "X", 38: "QUOT", 39: "D",
        40: "LBRC", 41: "E", 42: "MINS", 43: "3", 44: "F11", 45: "F3", 46: "SPC", 48: "RSFT",
        49: "C", 50: "ENT", 51: "F", 52: "RBRC", 53: "R", 54: "EQL", 55: "4", 56: "F12", 57: "F4",
-       58: "RALT", 60: "UP", 61: "V", 62: "PSCR", 63: "G", 64: "BSLS", 65: "T", 66: "BSPC",
-       67: "5", 69: "F5", 70: "FN", 72: "DOWN", 73: "B", 74: "DEL", 75: "H", 76: "END", 77: "Y",
-       78: "HOME", 79: "6", 81: "F6", 82: "RCTL", 84: "RGHT", 85: "N", 87: "J", 88: "PGDN",
-       89: "U", 90: "PGUP", 91: "7", 93: "F7", 94: "LEFT", 96: "KNOB_PRESS?", 97: "KNOB_CCW?",
-       98: "KNOB_CW?"}
+       58: "RALT", 60: "UP", 61: "V", 62: "PGUP", 63: "G", 64: "BSLS", 65: "T", 66: "BSPC",
+       67: "5", 69: "F5", 70: "RCTL", 72: "DOWN", 73: "B", 74: "PGDN", 75: "H", 76: "HOME", 77: "Y",
+       78: "INS", 79: "6", 81: "F6", 82: "FN", 84: "RGHT", 85: "N", 87: "J", 88: "END",
+       89: "U", 90: "DEL", 91: "7", 93: "F7", 94: "LEFT", 96: "KNOB_PRESS", 97: "KNOB_CCW",
+       98: "KNOB_CW"}
 def pos(slot): return POS.get(slot, f"slot{slot}")
 R_POS = {v: k for k, v in POS.items()}
 def slot_of(name): return R_POS[name] if name in R_POS else int(name.removeprefix("slot"))
