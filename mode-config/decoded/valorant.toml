@@ -185,89 +185,90 @@ _tail = "f2*128"
 _fill = [100, "f3f3f3"]   # slots from this one on hold this filler
 _tail = "f3*128"
 
-[travel]   # millimetres; "*" is the default, other rows list only what differs from it
-"*" = { trigger = "normal", actuation = 1.5, press = 0.32, release = 0.32, upper_deadzone = 0, lower_deadzone = 0, b0 = 10, snap_prio = 0, steps = 5 }
-"M" = { actuation = 0.8 }
-"LSFT" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1 }
-"CAPS" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1 }
-"TAB" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1 }
-"F8" = { actuation = 0.8 }
-"LCTL" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1 }
-"slot11" = { actuation = 0.01, press = 0.01, release = 0.01, steps = 0 }
-"COMM" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1 }
-"slot13" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"A" = { trigger = "continuous", actuation = 0.5, press = 0.1, release = 0.1, b0 = 170 }
-"Q" = { trigger = "rapid", actuation = 3.2, press = 0.2, release = 0.2, b0 = 170, steps = 0 }
-"1" = { actuation = 0.8 }
-"F1" = { actuation = 0.8 }
-"slot23" = { actuation = 0.01, press = 0.01, release = 0.01, steps = 0 }
-"DOT" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1 }
-"Z" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1 }
-"S" = { trigger = "continuous", actuation = 0.5, press = 0.1, release = 0.1, b0 = 170 }
-"W" = { trigger = "continuous", actuation = 0.5, press = 0.1, release = 0.1, b0 = 170 }
-"2" = { actuation = 0.8 }
-"LALT" = { actuation = 0.8 }
-"slot35" = { actuation = 0.01, press = 0.01, release = 0.01, steps = 0 }
-"X" = { actuation = 0.8 }
-"D" = { trigger = "continuous", actuation = 0.5, press = 0.1, release = 0.1, b0 = 170 }
-"E" = { trigger = "rapid", actuation = 0.5, press = 0.1, release = 0.1 }
-"3" = { actuation = 0.8 }
-"SPC" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1 }
-"slot47" = { actuation = 0.01, press = 0.01, release = 0.01, steps = 0 }
-"C" = { trigger = "rapid", actuation = 0.5, press = 0.1, release = 0.1 }
-"F" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1 }
-"R" = { actuation = 3.2, press = 0.64, release = 0.64, b0 = 170, steps = 0 }
-"4" = { actuation = 0.8 }
-"slot59" = { actuation = 0.01, press = 0.01, release = 0.01, steps = 0 }
-"V" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1 }
-"G" = { actuation = 0.8 }
-"T" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1 }
-"slot68" = { actuation = 0.01, press = 0.01, release = 0.01, steps = 0 }
-"F5" = { actuation = 0.8 }
-"slot71" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"B" = { actuation = 0.8 }
-"Y" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1 }
-"slot80" = { actuation = 0.01, press = 0.01, release = 0.01, steps = 0 }
-"F6" = { actuation = 0.8 }
-"slot83" = { actuation = 0.01, press = 0.01, release = 0.01, steps = 0 }
-"N" = { actuation = 0.8 }
-"slot86" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"U" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1 }
-"slot92" = { actuation = 0.01, press = 0.01, release = 0.01, steps = 0 }
-"F7" = { actuation = 0.8 }
-"slot95" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"KNOB_PRESS?" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"KNOB_CCW?" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"KNOB_CW?" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"slot99" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"slot100" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"slot101" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"slot102" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"slot103" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"slot104" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"slot105" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"slot106" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"slot107" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"slot108" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"slot109" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"slot110" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"slot111" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"slot112" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"slot113" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"slot114" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"slot115" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"slot116" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"slot117" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"slot118" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"slot119" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"slot120" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"slot121" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"slot122" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"slot123" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"slot124" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"slot125" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"slot126" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
-"slot127" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+[travel]   # millimetres; "*" is the default, other rows list only what differs from it.
+# A row for a key is active unless it says active = false: the keyboard ignores inactive rows.
+"*" = { trigger = "normal", actuation = 1.5, press = 0.32, release = 0.32, upper_deadzone = 0, lower_deadzone = 0, active = false, switch = 10, snap_prio = 0, steps = 5 }
+"M" = { actuation = 0.8, active = false }
+"LSFT" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1, active = false }
+"CAPS" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1, active = false }
+"TAB" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1, active = false }
+"F8" = { actuation = 0.8, active = false }
+"LCTL" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1, active = false }
+"slot11" = { actuation = 0.01, press = 0.01, release = 0.01, steps = 0, active = false }
+"COMM" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1, active = false }
+"slot13" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"A" = { trigger = "continuous", actuation = 0.5, press = 0.1, release = 0.1 }
+"Q" = { trigger = "rapid", actuation = 3.2, press = 0.2, release = 0.2, steps = 0 }
+"1" = { actuation = 0.8, active = false }
+"F1" = { actuation = 0.8, active = false }
+"slot23" = { actuation = 0.01, press = 0.01, release = 0.01, steps = 0, active = false }
+"DOT" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1, active = false }
+"Z" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1, active = false }
+"S" = { trigger = "continuous", actuation = 0.5, press = 0.1, release = 0.1 }
+"W" = { trigger = "continuous", actuation = 0.5, press = 0.1, release = 0.1 }
+"2" = { actuation = 0.8, active = false }
+"LALT" = { actuation = 0.8, active = false }
+"slot35" = { actuation = 0.01, press = 0.01, release = 0.01, steps = 0, active = false }
+"X" = { actuation = 0.8, active = false }
+"D" = { trigger = "continuous", actuation = 0.5, press = 0.1, release = 0.1 }
+"E" = { trigger = "rapid", actuation = 0.5, press = 0.1, release = 0.1, active = false }
+"3" = { actuation = 0.8, active = false }
+"SPC" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1, active = false }
+"slot47" = { actuation = 0.01, press = 0.01, release = 0.01, steps = 0, active = false }
+"C" = { trigger = "rapid", actuation = 0.5, press = 0.1, release = 0.1, active = false }
+"F" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1, active = false }
+"R" = { actuation = 3.2, press = 0.64, release = 0.64, steps = 0 }
+"4" = { actuation = 0.8, active = false }
+"slot59" = { actuation = 0.01, press = 0.01, release = 0.01, steps = 0, active = false }
+"V" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1, active = false }
+"G" = { actuation = 0.8, active = false }
+"T" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1, active = false }
+"slot68" = { actuation = 0.01, press = 0.01, release = 0.01, steps = 0, active = false }
+"F5" = { actuation = 0.8, active = false }
+"slot71" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"B" = { actuation = 0.8, active = false }
+"Y" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1, active = false }
+"slot80" = { actuation = 0.01, press = 0.01, release = 0.01, steps = 0, active = false }
+"F6" = { actuation = 0.8, active = false }
+"slot83" = { actuation = 0.01, press = 0.01, release = 0.01, steps = 0, active = false }
+"N" = { actuation = 0.8, active = false }
+"slot86" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"U" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1, active = false }
+"slot92" = { actuation = 0.01, press = 0.01, release = 0.01, steps = 0, active = false }
+"F7" = { actuation = 0.8, active = false }
+"slot95" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"KNOB_PRESS?" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"KNOB_CCW?" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"KNOB_CW?" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"slot99" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"slot100" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"slot101" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"slot102" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"slot103" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"slot104" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"slot105" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"slot106" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"slot107" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"slot108" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"slot109" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"slot110" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"slot111" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"slot112" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"slot113" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"slot114" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"slot115" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"slot116" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"slot117" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"slot118" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"slot119" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"slot120" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"slot121" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"slot122" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"slot123" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"slot124" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"slot125" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"slot126" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
+"slot127" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0, active = false }
 
 [colors]   # per-key RGB
 "*" = "#26001b"

@@ -178,8 +178,9 @@ _tail = "f6*128"
 _fill = [99, "f7f7f7"]   # slots from this one on hold this filler
 _tail = "f7*128"
 
-[travel]   # millimetres; "*" is the default, other rows list only what differs from it
-"*" = { trigger = "rapid", actuation = 1.5, press = 0.3, release = 0.3, upper_deadzone = 0, lower_deadzone = 0, b0 = 170, snap_prio = 0, steps = 0 }
+[travel]   # millimetres; "*" is the default, other rows list only what differs from it.
+# A row for a key is active unless it says active = false: the keyboard ignores inactive rows.
+"*" = { trigger = "rapid", actuation = 1.5, press = 0.3, release = 0.3, upper_deadzone = 0, lower_deadzone = 0, active = true, switch = 10, snap_prio = 0, steps = 0 }
 
 [colors]   # per-key RGB
 "*" = "#27738b"

@@ -6,7 +6,7 @@
     nuphy_cfg.py verify  export.json          # check the hash manifest
     nuphy_cfg.py roundtrip export.json        # decode -> encode must be byte-identical
 
-File format (see FORMAT.md): a JSON object whose values are base64 blobs.
+File format (see ../FORMAT.md): a JSON object whose values are base64 blobs.
   c  manifest: base64(JSON {field: sha256(base64 text of that field)})
   n  mode name, 56 bytes NUL padded        p  plain string (meaning unknown)
   v  3 bytes "123" (meaning unknown)       f  64 bytes mode settings / lighting
@@ -123,10 +123,17 @@ def travel_dec(r: bytes) -> dict:
          "release": round(((w6 & 511) + 1) * STEP[rs] / 1000, 3),
          "upper_deadzone": (w4 >> 9) and ((w4 >> 9) + 1) / 100,
          "lower_deadzone": (w6 >> 9) and ((w6 >> 9) + 1) / 100,
-         # bits not understood yet, kept verbatim: byte0 (switch type | mark<<5),
-         # snap-tap priority nibble, step selectors + top bits of byte 3
-         "b0": r[0], "snap_prio": r[1] >> 4, "steps": w2 >> 9}
+         # active: bits 5-7 of byte 0. The firmware uses a record's values only when they
+         # hold 5 (true); with 0 (false) the key behaves as stock, whatever the record says.
+         # switch: bits 0-4 of byte 0. snap_prio and steps (byte 3 bits 1-7) kept verbatim.
+         "active": {5: True, 0: False}.get(r[0] >> 5, r[0] >> 5), "switch": r[0] & 31,
+         "snap_prio": r[1] >> 4, "steps": w2 >> 9}
     return d
+
+def travel_b0(d: dict) -> int:
+    if "b0" in d: return d["b0"]                      # files written before `active` existed
+    a = d["active"]
+    return d["switch"] | (5 if a is True else 0 if a is False else a) << 5
 
 def travel_enc(d: dict) -> bytes:
     trig = {v: k for k, v in TRIG.items()}.get(d["trigger"], d["trigger"])
@@ -135,7 +142,7 @@ def travel_enc(d: dict) -> bytes:
     w2 = (round(d["actuation"] * 100) - 1) | d["steps"] << 9
     w4 = (round(d["press"] * 1000 / STEP[ps]) - 1) | dz(d["upper_deadzone"]) << 9
     w6 = (round(d["release"] * 1000 / STEP[rs]) - 1) | dz(d["lower_deadzone"]) << 9
-    return bytes([d["b0"], d["snap_prio"] << 4 | trig]) + b"".join(w.to_bytes(2, "little") for w in (w2, w4, w6))
+    return bytes([travel_b0(d), d["snap_prio"] << 4 | trig]) + b"".join(w.to_bytes(2, "little") for w in (w2, w4, w6))
 
 # ---- settings block f (64 bytes): only a few bytes understood -----------------
 def f_sum(f: bytes) -> int: return sum(f[4:62]) & 0xFF      # byte 3 = sum of bytes 4..61
@@ -199,7 +206,8 @@ def dks_enc(d: dict) -> bytes:
 
 # ---- TOML helpers -------------------------------------------------------------
 def q(s): return json.dumps(s)
-def inline(d): return "{ " + ", ".join(f"{k} = {q(v) if isinstance(v, str) else v}" for k, v in d.items()) + " }"
+def tv(v): return q(v) if isinstance(v, str) else str(v).lower() if isinstance(v, bool) else v
+def inline(d): return "{ " + ", ".join(f"{k} = {tv(v)}" for k, v in d.items()) + " }"
 def rle_hex(b: bytes) -> str:
     """hex, with long single-byte runs as `xx*count` so zero tables stay short"""
     out, i = [], 0
@@ -276,10 +284,15 @@ def decode(path) -> str:
     recs = [raw["r"][i * 8:i * 8 + 8] for i in range(SLOTS)]
     common = Counter(recs).most_common(1)[0][0]
     base = travel_dec(common)
-    L += ["", "[travel]   # millimetres; \"*\" is the default, other rows list only what differs from it",
+    L += ["", "[travel]   # millimetres; \"*\" is the default, other rows list only what differs from it.",
+          "# A row for a key is active unless it says active = false: the keyboard ignores inactive rows.",
           f'"*" = {inline(base)}']
     for i, r in enumerate(recs):
-        if r != common: L.append(f"{q(pos(i))} = {inline({k: v for k, v in travel_dec(r).items() if v != base[k]})}")
+        if r != common:
+            d = travel_dec(r)
+            row = {k: v for k, v in d.items() if v != base[k] and k != "active"}
+            if d["active"] is not True: row["active"] = d["active"]
+            L.append(f"{q(pos(i))} = {inline(row)}")
     a = raw["a"]
     cols = [a[i * 3:i * 3 + 3] for i in range(SLOTS)]
     ccommon = Counter(cols).most_common(1)[0][0]
@@ -323,7 +336,10 @@ def encode(text: str) -> str:
     raw["k"] = bytes(kb)
     tr = t["travel"]; rb = bytearray(travel_enc(tr["*"]) * SLOTS)
     for key, val in tr.items():
-        if key != "*": s = slot_of(key); rb[s * 8:s * 8 + 8] = travel_enc({**tr["*"], **val})
+        if key != "*":
+            row = {**tr["*"], **val}
+            if "active" not in val and "b0" not in row: row["active"] = True
+            s = slot_of(key); rb[s * 8:s * 8 + 8] = travel_enc(row)
     raw["r"] = bytes(rb)
     co = t["colors"]; ab = bytearray(bytes.fromhex(co["*"][1:]) * SLOTS)
     for key, val in co.items():

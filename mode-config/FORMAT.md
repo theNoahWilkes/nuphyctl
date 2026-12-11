@@ -55,7 +55,7 @@ Vol+ (knob, order guessed).
 ## `r` travel record (8 bytes per slot; borrowed, values look right)
 
 ```
-0      bits 0-4 switch type, bits 5-7 a mark
+0      bits 0-4 switch type, bits 5-7 "active" mark (5 = firmware uses this record, 0 = ignored)
 1      bits 0-3 trigger (0 normal, 1 rapid, 2 continuous), bits 4-7 Snap Tap priority
 2-3    bits 0-8 actuation (value+1)*0.01 mm; bits 9-10 / 11-12 press / release step (0: 10um, 1: 5um, 2: 1um)
 4-5    bits 0-8 press sensitivity (value+1)*step, bits 9-15 upper dead zone
@@ -92,13 +92,28 @@ the four actions A, B, C, D carry masks 0x0001, 0x0008, 0x0040, 0x0200: three bi
 point, lowest bit = "tap at this point". The other two bits of each group (presumably hold
 across to later points) are not tested yet.
 
-## `r` byte 0 mark
+## `r` byte 0 mark: the "active" flag (confirmed on hardware, 2026-12-10)
 
-Bits 5-7 of byte 0 were `101` on every key in the first M2 export and `000` on every key in
-exports made after importing a file we generated, with no visible change in behaviour. In
-VALORANT only the Rapid Shift / Mod-Tap keys and R carry it. Meaning unknown.
+Bits 5-7 of a record's first byte are 5 (`0xa0`) or 0. The firmware uses a key's
+record only when they are 5. Tested on an HE80 (firmware 1.23) by writing records
+over USB and pressing the key, all storing 3.00 mm:
+
+| record | result |
+|---|---|
+| `0a 01 2b 01 ...` (mark 0) | ignored, key actuates at the stock 1.5 mm |
+| `aa 01 2b 0b ...` (written by NuPhy IO) | 3 mm |
+| `aa 01 2b 01 ...` (mark 5, step bits 0, on a key NuPhy IO had touched) | 3 mm |
+| `aa 01 2b 01 ...` (same, on a fresh key NuPhy IO never touched) | 3 mm |
+
+So the step bits do not gate anything, and no NuPhy IO "refresh" is needed. The TOML
+shows the mark as `active`; a per-key travel row is active unless it says
+`active = false`. Not known: what exactly an inactive key falls back to (only the
+actuation point was felt), and why whole exports differ (the first M2 export has all
+128 records active with stock values; M2 exports made after importing a file we
+generated have none; and in the M1 "VALORANT" export only the Rapid Shift / Mod-Tap
+keys and R are active, while other keys hold custom values that are inactive).
 
 ## Open questions
 
-- Rest of `f` (byte 15 bit 1, speed scales of the two light blocks); `p`, `v`; size of `t` entries; third byte of Mod-Tap and DKS keys; DKS hold bits; the `r` mark.
+- Rest of `f` (byte 15 bit 1, speed scales of the two light blocks); `p`, `v`; size of `t` entries; third byte of Mod-Tap and DKS keys; DKS hold bits.
 - Knob slot order (slots 96..98).
