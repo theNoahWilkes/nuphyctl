@@ -100,3 +100,78 @@ checks that `p` matches, the checksums, and the firmware version.
 - There is no static slot->key table. The app builds it at connect from the **factory key matrix**
   (`createDefaultKeyMatrixPositionMap`, @1822566): each slot's default keycode in
   GetDefaultKeyMatrix layer 0 *is* that slot's identity.
+
+## g. Key actions, tables, colours, settings bits, travel units, macros
+
+"Inference" marks what is not read directly from the app's code.
+
+### g1. Matrix entries [type, code0, code1]
+
+Types: 0x00 NULL, 0x10 Keyboard, 0x20 MouseKey, 0x21 MouseWheel, 0x22 MouseMove, 0x23 MouseXY,
+0x30 Consumer, 0x40 System, 0x50 Exe, 0x60 Web, 0x70 Macro, 0x80 KeyboardWheel, 0x90 DKS,
+0x91 TGL, 0x92 MT, 0x93 RS, 0x94 SOCD, 0x95 HT, 0xE0 GKey, 0xF0 Function, 0xF1 Gamepad.
+
+- **0x90 DKS**: `[0x90, dksIndex, 0]`. **0x91 Toggle**: `[0x91, tglIndex, 0]`.
+- **0x92 Mod-Tap**: `[0x92, mtIndex, holdMs/10]`, hold time 10..1000 ms, default 200
+  (`setMTKey` @1856351). So `92 04 04` = entry 4, 40 ms.
+- **0x93 Rapid Shift / 0x94 SOCD (Snap Tap)**: `[type, mtIndex, partnerSlot]`; each of the two
+  keys has its own entry pointing at the other. They keep their pair in the Mod-Tap table.
+- **0x95 HT**: `[0x95, mtIndex, partnerSlot]`.
+- **0x70 Macro**: `[0x70, macroId 0..31, loop 0..255]`.
+- Index choice: reuse the key's own index, else the first index not used by any of the mode's
+  4 layers. Tables are per mode and shared by its 4 layers.
+- Keyboard entries: modifier -> `[0x10, mask, 0]` (1 LCTL 2 LSFT 4 LALT 8 LWIN 16 RCTL 32 RSFT
+  64 RALT 128 RWIN); otherwise `[(kc>>16)||0x10, kc>>8&255, kc&255]`.
+
+### g2. Table entries
+
+- **Mod-Tap / RS / SOCD / HT**: 32 x 6 B per mode (bytes 192-255 unused): [first key 3 B]
+  [second key 3 B]. MT: tap, hold (inference from UI names). RS/SOCD: this key, partner.
+  HT: `[own 3 B, HTRt (default 50), partner.code0, partner.code1]`.
+- **SOCD priority**: travel byte 1 high nibble: LastWin 0x00, OwnWin 0x10, BondWin 0x20,
+  Nature 0x30. Setting one key OwnWin sets its partner BondWin.
+- **Toggle**: 32 x 3 B per mode (bytes 96-127 unused): the latched key's entry.
+- **DKS**: 32 x 24 B per mode: 4 trigger points in 0.1 mm (Press1, Press2 = bottom, Release1,
+  Release2; defaults 1, 3, 3, 1), then per key 3 B entry + 2 B mask. Mask for segment n = 0..3:
+  bit 3n "select" (fires at point n+1), bit 3n+1 "continuous" (held to the next point),
+  bit 3n+2 "selectNext"; only 10 bits are kept. An empty key is written as 3 zero bytes with
+  **no** mask bytes, so a gap shifts the following keys; entries are padded to 24.
+
+### g3. Per-key colours (cmd 10/11)
+
+Indexed by matrix slot: RGB at 3*slot, 384 B used, bytes 384-511 unused. The 48 side LEDs are
+not in this table; they follow the front-light effect in the settings block.
+
+### g4. Settings block (offsets from mode*64)
+
+- +0 command register (IAP), +1 mode bits (01/04/08), +2..3 `aa bb`: never written.
+- +4 `tickRate<<4 | reportRate` (tick 0 none, 1 = 30, 2 = 60; report rate 1..4, dongle 1 = 8 kHz,
+  4 = 1 kHz).
+- +5 `sleepEnable<<7 | sleepTime`.
+- +6 bit0 disable Win, bit1 Alt-Tab, bit2 Alt-F4, bit3 App key.
+- +7 bit0 speedMode, bit1 gameOptimization, bit2 smartDynamicCalibration, bit3 debugMode,
+  bits 5-7 stabilisation (0 low, 3 intermediate, 7 high).
+  **debugMode is "key status upload"**: the app sets it in all three modes while a page shows
+  live key travel (trigger settings, macro recording) and clears it on leaving. Closing the tab
+  on such a page leaves it set (seen on this keyboard: +7 went 04 -> 0c).
+- Main light +8..16: effect, brightness 0-100, `|speed-4|`, direction, isRGB, palette, R, G, B.
+  Effects: 0 Custom (per-key), 1 Spectrum, 2 Staircase, 3 Static, 4 Breathing, 5 Flowers, 6 Wave,
+  7 Up-down wave, 8 Fountain, 9 Galaxy, 10 Rotation, then a board-dependent list.
+- Front light +24..31: effect, brightness, `|speed-4|`, isRGB, palette, R, G, B.
+- +32 battery (read only). +35..38 unknown on the WH80 (`0f 00 01 3c`).
+- +39 sleep disabled flag, +40 sleepTime, +41 deepSleepTime. +42 dongle report rate.
+  +43..53 `10` filler.
+
+### g5. Travel record
+
+b0 switchType | rtCheckFlag<<5; b1 priority<<4 | triggerType (0 normal, 1 RT, 2 continuous RT);
+b2-3 travel (9 bits), b3 bits 1-2 press precision, bits 3-4 release precision
+({0: 0.01, 1: 0.005, 2: 0.001, 3: 0.01} mm per unit); b4-5 pressRT (9 bits) | deadZone<<9;
+b6-7 releaseRT | deadZone<<9. The app converts with `raw * precision` (no +1); our tools use
+`(raw + 1)`. Which the firmware means is not settled (0x95 is 1.49 or 1.50 mm).
+
+### g6. Macros
+
+64 bytes of 32 LE u16 offsets, then 4-byte steps: delay lo, delay hi, flags (low 6 bits kind:
+1 modifier with mask, 2 key with HID usage; bit 6 down; bit 7 last), code. Mouse steps are not
+supported on the WH80.

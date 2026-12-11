@@ -115,5 +115,6 @@ keys and R are active, while other keys hold custom values that are inactive).
 
 ## Open questions
 
-- Rest of `f` (byte 15 bit 1, speed scales of the two light blocks); `p`, `v`; size of `t` entries; third byte of Mod-Tap and DKS keys; DKS hold bits.
+- Most earlier open questions are answered by `NUPHYIO_PROTOCOL.md` (from the NuPhy IO web app's code): `f` is a GetFunc reply packet, byte 15 bit 1 is game optimisation and bit 3 key status upload, `p` is the app's keyboard type (11 cable, 18 dongle), `v` the firmware version, Toggle entries are 3 bytes, a Mod-Tap key's third byte is hold time / 10 ms, DKS masks have select / continuous / selectNext bits per segment.
+- Still open: whether travel values are `raw` or `raw + 1` units; settings +35..38 and +43..53; main light effect names past 10 on the HE80.
 - Knob slot order (slots 96..98).

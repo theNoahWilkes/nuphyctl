@@ -24,12 +24,13 @@ color = "#0095ff"
 [settings]
 tick_rate = 0   # 0 (none), 30 or 60
 stabilization = "low"   # anti-wobble: low, intermediate, high
-disable = []   # any of ['win', 'alt_tab', 'alt_f4']
+disable = []   # any of ['win', 'alt_tab', 'alt_f4', 'app']
+flags = ["smart_calibration"]   # any of ['speed_mode', 'game_optimization', 'smart_calibration', 'key_status_upload']
 raw = "aa 05 00 35 36 40 00 00 50 04 aa bb 01 86 00 04 09 64 04 00 01 00 22 ca ff bb 00 00 80 00 ff d0 05 00 01 00 00 00 95 ff 64 00 00 00 00 01 3c 00 06 1f 04 10 10 10 10 10 10 10 10 10 10 10 00 00"
 
-# Toggle keys, used by TOGGLE(entry=n): [action that is latched, 4th byte (unknown)]
+# Toggle keys, used by TOGGLE(entry=n): the action that is latched (32 entries of 3 bytes)
 [toggle]
-0 = ["LCTL", 0]
+0 = "LCTL"
 
 [raw]
 
@@ -58,7 +59,7 @@ _tail = "f4*128"
 "GRV" = "GRV"
 "F8" = "F8"
 "ESC" = "ESC"
-"LCTL" = "TOGGLE(entry=0, arg=0)"
+"LCTL" = "TOGGLE(entry=0)"
 "COMM" = "COMM"
 "L" = "L"
 "A" = "A"

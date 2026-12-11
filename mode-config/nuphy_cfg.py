@@ -78,9 +78,10 @@ def action_name(e: bytes) -> str:
     if kind == 0xF0 and a == 0xFF: return f"FN({b})"          # momentary layer, absolute number
     if kind == 0xF0 and b == 0 and a in FUNC: return FUNC[a]
     if kind == 0x93: return f"RAPIDSHIFT(entry={a}, partner={pos(b)})"   # NuPhy IO "Rapid Shift"; see [linked]
-    if kind == 0x90: return f"DKS(entry={a}, arg={b})"      # see [dks]
-    if kind == 0x91: return f"TOGGLE(entry={a}, arg={b})"   # see [toggle]
-    if kind == 0x92: return f"MODTAP(entry={a}, arg={b})"   # [linked] entry is [tap, hold]; arg not understood
+    if kind == 0x94: return f"SOCD(entry={a}, partner={pos(b)})"         # Snap Tap; [linked] entry is [this, partner]
+    if kind == 0x90: return f"DKS(entry={a})" if not b else f"DKS(entry={a}, arg={b})"         # see [dks]
+    if kind == 0x91: return f"TOGGLE(entry={a})" if not b else f"TOGGLE(entry={a}, arg={b})"   # see [toggle]
+    if kind == 0x92: return f"MODTAP(entry={a}, hold_ms={b * 10})"       # [linked] entry is [tap, hold]
     return "0x" + e.hex()
 
 def action_bytes(s: str) -> bytes:
@@ -94,14 +95,20 @@ def action_bytes(s: str) -> bytes:
     if s.startswith("RAPIDSHIFT("):
         kv = dict(p.strip().split("=") for p in s[11:-1].split(","))
         return bytes([0x93, int(kv["entry"]), slot_of(kv["partner"])])
+    if s.startswith("SOCD("):
+        kv = dict(p.strip().split("=") for p in s[5:-1].split(","))
+        return bytes([0x94, int(kv["entry"]), slot_of(kv["partner"])])
     if s.startswith("DKS("):
         kv = dict(p.strip().split("=") for p in s[4:-1].split(","))
-        return bytes([0x90, int(kv["entry"]), int(kv["arg"])])
+        return bytes([0x90, int(kv["entry"]), int(kv.get("arg", 0))])
     if s.startswith("TOGGLE("):
         kv = dict(p.strip().split("=") for p in s[7:-1].split(","))
-        return bytes([0x91, int(kv["entry"]), int(kv["arg"])])
+        return bytes([0x91, int(kv["entry"]), int(kv.get("arg", 0))])
     if s.startswith("MODTAP("):
         kv = dict(p.strip().split("=") for p in s[7:-1].split(","))
+        if "hold_ms" in kv:                   # 10..1000 ms in steps of 10; NuPhy IO's default is 200
+            ms = int(kv["hold_ms"]); assert 10 <= ms <= 1000 and ms % 10 == 0, "hold_ms: 10..1000, multiple of 10"
+            return bytes([0x92, int(kv["entry"]), ms // 10])
         return bytes([0x92, int(kv["entry"]), int(kv["arg"])])
     if s in R_CONS: return bytes([0x30, R_CONS[s] & 0xFF, R_CONS[s] >> 8])
     if s in R_FUNC: return bytes([0xF0, R_FUNC[s], 0])
@@ -157,7 +164,10 @@ def light_patch(f, spec, tbl):
         else: f[o] = tbl[k]
 TICK = {0: 0, 1: 30, 2: 60}                                 # byte 12 bits 4-5
 STAB = {0: "low", 3: "intermediate", 7: "high"}             # byte 15 bits 5-7
-DISABLE = ["win", "alt_tab", "alt_f4"]                      # byte 14 bits 0, 1, 2
+DISABLE = ["win", "alt_tab", "alt_f4", "app"]               # byte 14 bits 0, 1, 2, 3
+# byte 15 bits 0-3. key_status_upload is the app's "debug mode": it makes the keyboard stream
+# live key travel, and NuPhy IO leaves it on if its tab is closed on the travel page.
+FLAGS = ["speed_mode", "game_optimization", "smart_calibration", "key_status_upload"]
 
 # ---- macros (h): 32 u16 offsets, then 4-byte steps [delay_lo, delay_hi, flags, code]
 M_COUNT, M_HDR = 32, 64
@@ -245,10 +255,12 @@ def decode(path) -> str:
          f"tick_rate = {TICK.get(raw['f'][12] >> 4 & 3, raw['f'][12] >> 4 & 3)}   # 0 (none), 30 or 60",
          f"stabilization = {json.dumps(STAB.get(raw['f'][15] >> 5, raw['f'][15] >> 5))}   # anti-wobble: low, intermediate, high",
          f"disable = {json.dumps([n for i, n in enumerate(DISABLE) if raw['f'][14] >> i & 1])}   # any of {DISABLE}",
+         f"flags = {json.dumps([n for i, n in enumerate(FLAGS) if raw['f'][15] >> i & 1])}   # any of {FLAGS}",
          f"raw = {q(raw['f'].hex(' '))}", "",
-         "# Toggle keys, used by TOGGLE(entry=n): [action that is latched, 4th byte (unknown)]", "[toggle]"]
+         "# Toggle keys, used by TOGGLE(entry=n): the action that is latched (32 entries of 3 bytes)", "[toggle]"]
     tt = raw["t"]
-    L += [f"{i} = [{q(action_name(tt[i * 4:i * 4 + 3]))}, {tt[i * 4 + 3]}]" for i in range(32) if any(tt[i * 4:i * 4 + 4])]
+    L += [f"{i} = {q(action_name(tt[i * 3:i * 3 + 3]))}" for i in range(42) if any(tt[i * 3:i * 3 + 3])]
+    if any(tt[126:]): L.append(f"_tail = {q(tt[126:].hex())}")
     L += ["", "[raw]"]
     assert raw["f"][3] == f_sum(raw["f"]), "settings checksum rule does not hold for this file"
     mac = macros_dec(raw["h"])
@@ -308,14 +320,18 @@ def encode(text: str) -> str:
     raw = {"n": t["name"].encode().ljust(56, b"\0"), "p": t["p"], "v": t["v"].encode(),
            }
     tb = bytearray(128)
-    for key, (act, x) in t.get("toggle", {}).items(): tb[int(key) * 4:int(key) * 4 + 4] = action_bytes(act) + bytes([x])
+    for key, val in t.get("toggle", {}).items():
+        if key == "_tail": tb[126:] = bytes.fromhex(val)
+        elif isinstance(val, list): tb[int(key) * 4:int(key) * 4 + 4] = action_bytes(val[0]) + bytes([val[1]])   # old files
+        else: tb[int(key) * 3:int(key) * 3 + 3] = action_bytes(val)
     raw["t"] = bytes(tb)
     f = bytearray(bytes.fromhex(t["settings"]["raw"]))
     light_patch(f, BACK, t["backlight"]); light_patch(f, FRONT, t["frontlight"])
     st = t["settings"]; inv = lambda d, v: {b: a for a, b in d.items()}.get(v, v)
     f[12] = (f[12] & ~0x30) | inv(TICK, st["tick_rate"]) << 4
     f[15] = (f[15] & 0x1F) | inv(STAB, st["stabilization"]) << 5
-    f[14] = (f[14] & ~7) | sum(1 << DISABLE.index(n) for n in t["settings"]["disable"])
+    f[14] = (f[14] & ~15) | sum(1 << DISABLE.index(n) for n in t["settings"]["disable"])
+    if "flags" in st: f[15] = (f[15] & ~15) | sum(1 << FLAGS.index(n) for n in st["flags"])
     f[3] = f_sum(f); raw["f"] = bytes(f)
     raw["h"] = macros_enc(t["macros"]) if "macros" in t else un_rle(t["raw"]["h"])
     d = bytearray(768)
