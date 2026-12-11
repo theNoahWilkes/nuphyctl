@@ -148,6 +148,8 @@ def light_patch(f, spec, tbl):
     for k, o in spec.items():
         if k == "color": f[o:o + 3] = bytes.fromhex(tbl[k][1:])
         else: f[o] = tbl[k]
+TICK = {0: 0, 1: 30, 2: 60}                                 # byte 12 bits 4-5
+STAB = {0: "low", 3: "intermediate", 7: "high"}             # byte 15 bits 5-7
 DISABLE = ["win", "alt_tab", "alt_f4"]                      # byte 14 bits 0, 1, 2
 
 # ---- macros (h): 32 u16 offsets, then 4-byte steps [delay_lo, delay_hi, flags, code]
@@ -232,6 +234,8 @@ def decode(path) -> str:
          "[frontlight]   # effect 0 Time, 1 Neon, 2 Static, 3 Breathe, 4 Light Spin, 5 Comet",
          *light_lines(raw["f"], FRONT), "",
          "[settings]",
+         f"tick_rate = {TICK.get(raw['f'][12] >> 4 & 3, raw['f'][12] >> 4 & 3)}   # 0 (none), 30 or 60",
+         f"stabilization = {json.dumps(STAB.get(raw['f'][15] >> 5, raw['f'][15] >> 5))}   # anti-wobble: low, intermediate, high",
          f"disable = {json.dumps([n for i, n in enumerate(DISABLE) if raw['f'][14] >> i & 1])}   # any of {DISABLE}",
          f"raw = {q(raw['f'].hex(' '))}", "",
          "# Toggle keys, used by TOGGLE(entry=n): [action that is latched, 4th byte (unknown)]", "[toggle]"]
@@ -295,6 +299,9 @@ def encode(text: str) -> str:
     raw["t"] = bytes(tb)
     f = bytearray(bytes.fromhex(t["settings"]["raw"]))
     light_patch(f, BACK, t["backlight"]); light_patch(f, FRONT, t["frontlight"])
+    st = t["settings"]; inv = lambda d, v: {b: a for a, b in d.items()}.get(v, v)
+    f[12] = (f[12] & ~0x30) | inv(TICK, st["tick_rate"]) << 4
+    f[15] = (f[15] & 0x1F) | inv(STAB, st["stabilization"]) << 5
     f[14] = (f[14] & ~7) | sum(1 << DISABLE.index(n) for n in t["settings"]["disable"])
     f[3] = f_sum(f); raw["f"] = bytes(f)
     raw["h"] = macros_enc(t["macros"]) if "macros" in t else un_rle(t["raw"]["h"])

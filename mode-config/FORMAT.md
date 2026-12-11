@@ -67,9 +67,9 @@ Vol+ (knob, order guessed).
 | byte | meaning | source |
 | --- | --- | --- |
 | 3 | checksum: sum of bytes 4..61, mod 256 | confirmed on all 8 samples |
-| 12 | bit 5 set with Tick Rate = 60 (0x01 -> 0x21); UI choices are No / 30 / 60 | observed once |
+| 12 | bits 4-5 = Tick Rate: 0 none, 1 = 30, 2 = 60 (0x01, 0x11, 0x21) | confirmed |
 | 14 | key lockouts: bit 0 disable Win, bit 1 disable Alt+Tab, bit 2 disable Alt+F4 | confirmed (cumulative exports 01, 05, 07) |
-| 15 | low nibble 4 -> 6 in the "60 tick" export; 0x04 -> 0x66 with Anti-Wobbliness = Intermediate (UI choices Low / Intermediate / High) | observed once each, encoding unclear |
+| 15 | bits 5-7 = Anti-Wobbliness: 0 low, 3 intermediate, 7 high (0x04, 0x64, 0xe4). Bit 1 was set by the 60 tick export and stayed set afterwards (meaning unknown) | confirmed; bit 1 unknown |
 | 16-24 | backlight block: effect, brightness (0..100), speed, direction, colour mode (1 = custom colour), palette, R, G, B. Effect 0 = per-key colours, 9 = Galaxy. Turning Tachyon Mode on set brightness to 0 and changed nothing else in the file | field order borrowed from nuphyctl; effect, brightness and colour confirmed |
 | 32-39 | front light block: effect (5 = Comet; UI order Time, Neon, Static, Breathe, Light Spin, Comet), brightness (40 = 40%), speed, colour mode (0 = custom colour, the reverse of the backlight), palette, R, G, B | brightness and colour confirmed against the UI; rest borrowed |
 | 40 | 0x28, 0x25, 0x24 across one evening, then 0x64 (100) in a later batch: battery percent | likely |
@@ -100,5 +100,5 @@ VALORANT only the Rapid Shift / Mod-Tap keys and R carry it. Meaning unknown.
 
 ## Open questions
 
-- Rest of `f` (tick rate and stabilization encoding, speed scales of the two light blocks); `p`, `v`; size of `t` entries; third byte of Mod-Tap and DKS keys; DKS hold bits; the `r` mark.
+- Rest of `f` (byte 15 bit 1, speed scales of the two light blocks); `p`, `v`; size of `t` entries; third byte of Mod-Tap and DKS keys; DKS hold bits; the `r` mark.
 - Knob slot order (slots 96..98).

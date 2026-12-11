@@ -22,6 +22,8 @@ palette = 0
 color = "#ff002f"
 
 [settings]
+tick_rate = 0   # 0 (none), 30 or 60
+stabilization = "low"   # anti-wobble: low, intermediate, high
 disable = []   # any of ['win', 'alt_tab', 'alt_f4']
 raw = "aa 05 00 45 36 00 00 00 50 01 aa bb 01 86 00 04 00 64 00 00 01 00 00 ff fe aa 00 00 80 00 ff d0 05 00 01 01 00 ff 00 2f 28 00 00 00 00 01 3c 00 06 1f 04 10 10 10 10 10 10 10 10 10 10 10 00 00"
 
