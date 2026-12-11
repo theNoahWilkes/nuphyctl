@@ -5,6 +5,8 @@
     he80_dump.py dump OUT.json         read everything, all 3 modes
     he80_dump.py compare EXPORT.json   read everything and compare with a NuPhy IO export
     he80_dump.py diff A.json B.json    offline: what changed between two dumps
+    he80_dump.py pull m2 OUT           read one mode (m1, m2 or m3) off the keyboard into a
+                                       mode file: OUT.json (NuPhy IO format) or OUT.toml
     he80_dump.py apply MODE            show what would change to make the keyboard hold
                                        this mode file (dry run); MODE is a NuPhy IO export
                                        or a nuphy_cfg.py TOML
@@ -373,6 +375,37 @@ def describe(info, base):
     print(f"GetBase: {base.hex(' ')}   (Air60 HE reading: current mode M{base[0] + 1}, {base[1]} layers per mode)")
 
 
+def pull(dump, info, mode, out):
+    """One mode of a dump as a NuPhy IO mode file, or as nuphy_cfg.py TOML."""
+    import hashlib
+    raw = {}
+    for name, r in REGIONS.items():
+        raw[r["field"]] = bytes.fromhex(dump[name])[mode * r["size"]:(mode + 1) * r["size"]]
+    # `f` is the whole GetFunc reply packet as the app stores it: header, 54 bytes, 2 spare.
+    addr = mode * REGIONS["settings"]["step"]
+    f = bytearray([0xAA, 5, 0, 0, 54, addr & 0xFF, addr >> 8, 0]) + raw["f"] + b"\0\0"
+    f[3] = sum(f[4:]) & 0xFF
+    raw["f"] = bytes(f)
+    raw["v"] = f"{info[1]:x}{info[0]:02x}".encode()
+    fields = {k: ("11" if k == "p" else base64.b64encode(raw[k]).decode()) for k in "fkrdmtnhpva"}
+    manifest = {k: hashlib.sha256(v.encode()).hexdigest() for k, v in fields.items()}
+    c = base64.b64encode(json.dumps(manifest, separators=(",", ":")).encode()).decode()
+    text = json.dumps({"c": c, **fields}, indent=2)
+    if out.endswith(".toml"):
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import nuphy_cfg, tempfile
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tmp:
+            tmp.write(text)
+        try:
+            text = nuphy_cfg.decode(tmp.name)
+            assert json.loads(nuphy_cfg.encode(text)) == json.load(open(tmp.name)), "TOML does not round-trip"
+        finally:
+            os.unlink(tmp.name)
+    with open(out, "w") as fh:
+        fh.write(text)
+    print(f"wrote {out} (M{mode + 1})")
+
+
 def compare(dump, export_path):
     doc = json.load(open(export_path))
     ok_any = False
@@ -419,7 +452,9 @@ def main():
         return diff(json.load(open(args[1])), json.load(open(args[2])))
     do_write = "--write" in args
     if do_write: args.remove("--write")
-    if cmd not in ("info", "dump", "compare", "apply", "restore") or (cmd != "info" and len(args) != 2):
+    if (cmd not in ("info", "dump", "compare", "apply", "restore", "pull")
+            or (cmd != "info" and len(args) != (3 if cmd == "pull" else 2))
+            or (cmd == "pull" and args[1].lower() not in ("m1", "m2", "m3"))):
         raise SystemExit(__doc__)
     only = set(opt["--only"].split(",")) if "--only" in opt else None
     if only and only - set(REGIONS):
@@ -434,6 +469,8 @@ def main():
         return describe(info, kb.read(GET_BASE, 0, 16))
     dump = take_dump(kb, info)
     describe(info, bytes.fromhex(dump["base"]))
+    if cmd == "pull":
+        return pull(dump, info, int(args[1][1]) - 1, args[2])
     if cmd == "dump":
         print("  reading factory key matrix (layer 0)...", file=sys.stderr)
         dump["factory"] = kb.read(GET_FACTORY, 0, 512).hex()
