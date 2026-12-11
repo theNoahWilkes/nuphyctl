@@ -1,0 +1,304 @@
+# NuPhy mode config, decoded by nuphy_cfg.py. Hex values are parts not understood yet.
+name = "VALORANT"
+p = "18"
+v = "123"
+
+[raw]
+settings_f = "aa 05 00 45 36 00 00 00 50 01 aa bb 01 86 00 04 00 64 00 00 01 00 00 ff fe aa 00 00 80 00 ff d0 05 00 01 01 00 ff 00 2f 28 00 00 00 00 01 3c 00 06 1f 04 10 10 10 10 10 10 10 10 10 10 10 00 00"
+d = "00*768"
+t = "00*128"
+h = "00*2048"
+
+# 6-byte entries (two key actions) used by MODTAP [tap, hold] and RAPIDSHIFT [this key, partner] keys
+[linked]
+0 = ["A", "D"]
+1 = ["D", "A"]
+2 = ["W", "S"]
+3 = ["S", "W"]
+4 = ["NO", "Q"]
+tail = "00000000"
+
+[layer0]   # 0 = base, 1 = Fn, 2..3 = further Fn layers
+_fill = [100, "f0f0f0"]   # slots from this one on hold this filler
+_tail = "f0*128"
+"M" = "M"
+"LSFT" = "LSFT"
+"K" = "K"
+"CAPS" = "RSFT"
+"I" = "I"
+"TAB" = "TAB"
+"8" = "8"
+"GRV" = "GRV"
+"F8" = "F8"
+"ESC" = "ESC"
+"LCTL" = "LCTL"
+"COMM" = "COMM"
+"L" = "L"
+"A" = "RAPIDSHIFT(entry=0, partner=D)"
+"O" = "O"
+"Q" = "MODTAP(entry=4, arg=4)"
+"9" = "9"
+"1" = "1"
+"F9" = "F9"
+"F1" = "F1"
+"LGUI" = "LGUI"
+"DOT" = "DOT"
+"Z" = "Z"
+"SCLN" = "SCLN"
+"S" = "RAPIDSHIFT(entry=3, partner=W)"
+"P" = "P"
+"W" = "RAPIDSHIFT(entry=2, partner=S)"
+"0" = "0"
+"2" = "2"
+"F10" = "F10"
+"F2" = "F2"
+"LALT" = "LALT"
+"SLSH" = "SLSH"
+"X" = "X"
+"QUOT" = "QUOT"
+"D" = "RAPIDSHIFT(entry=1, partner=A)"
+"LBRC" = "LBRC"
+"E" = "E"
+"MINS" = "MINS"
+"3" = "3"
+"F11" = "F11"
+"F3" = "F3"
+"SPC" = "SPC"
+"RSFT" = "RSFT"
+"C" = "C"
+"ENT" = "ENT"
+"F" = "F"
+"RBRC" = "RBRC"
+"R" = "R"
+"EQL" = "EQL"
+"4" = "4"
+"F12" = "F12"
+"F4" = "F4"
+"RALT" = "RALT"
+"UP" = "UP"
+"V" = "V"
+"PSCR" = "PSCR"
+"G" = "G"
+"BSLS" = "BSLS"
+"T" = "T"
+"BSPC" = "BSPC"
+"5" = "5"
+"F5" = "F5"
+"FN" = "FN(1)"
+"DOWN" = "DOWN"
+"B" = "B"
+"DEL" = "DEL"
+"H" = "H"
+"END" = "END"
+"Y" = "Y"
+"HOME" = "HOME"
+"6" = "6"
+"F6" = "F6"
+"RCTL" = "RCTL"
+"RGHT" = "RGHT"
+"N" = "N"
+"J" = "J"
+"PGDN" = "PGDN"
+"U" = "U"
+"PGUP" = "PGUP"
+"7" = "7"
+"F7" = "F7"
+"LEFT" = "LEFT"
+"KNOB_PRESS?" = "MUTE"
+"KNOB_CCW?" = "VOLD"
+"KNOB_CW?" = "VOLU"
+
+[layer1]   # 0 = base, 1 = Fn, 2..3 = further Fn layers
+_fill = [100, "f1f1f1"]   # slots from this one on hold this filler
+_tail = "f1*128"
+"M" = "FN(2)"
+"TAB" = "LIGHT_OFF"
+"F8" = "MPLY"
+"COMM" = "LIGHT_SLOWER"
+"1" = "0xf04001"
+"F9" = "MNXT"
+"F1" = "BRID"
+"LGUI" = "WIN_LOCK"
+"DOT" = "LIGHT_FASTER"
+"2" = "0xf04002"
+"F10" = "MUTE"
+"F2" = "BRIU"
+"3" = "0xf04003"
+"F11" = "VOLD"
+"RSFT" = "RSFT"
+"C" = "LAYER_SWITCH"
+"RBRC" = "MODE2"
+"4" = "0xf04000"
+"F12" = "VOLU"
+"UP" = "LIGHT_BRIGHTER"
+"BSLS" = "MODE1"
+"DOWN" = "LIGHT_DIMMER"
+"RCTL" = "FN(1)"
+"RGHT" = "COLOR_LOOP"
+"F7" = "MPRV"
+"LEFT" = "LIGHT_TOGGLE"
+
+[layer2]   # 0 = base, 1 = Fn, 2..3 = further Fn layers
+_fill = [100, "f2f2f2"]   # slots from this one on hold this filler
+_tail = "f2*128"
+"M" = "FN(2)"
+"COMM" = "0xf01700"
+"DOT" = "0xf01800"
+"SLSH" = "0xf01b00"
+"C" = "0xf03100"
+"UP" = "SIDE_COLOR"
+"DOWN" = "SIDE_EFFECT"
+"RCTL" = "FN(1)"
+"RGHT" = "0xf01a00"
+"LEFT" = "0xf01900"
+
+[layer3]   # 0 = base, 1 = Fn, 2..3 = further Fn layers
+_fill = [100, "f3f3f3"]   # slots from this one on hold this filler
+_tail = "f3*128"
+
+[travel]   # millimetres; "*" is the default, other rows list only what differs from it
+"*" = { trigger = "normal", actuation = 1.5, press = 0.32, release = 0.32, upper_deadzone = 0, lower_deadzone = 0, b0 = 10, snap_prio = 0, steps = 5 }
+"M" = { actuation = 0.8 }
+"LSFT" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1 }
+"CAPS" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1 }
+"TAB" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1 }
+"F8" = { actuation = 0.8 }
+"LCTL" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1 }
+"slot11" = { actuation = 0.01, press = 0.01, release = 0.01, steps = 0 }
+"COMM" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1 }
+"slot13" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"A" = { trigger = "continuous", actuation = 0.5, press = 0.1, release = 0.1, b0 = 170 }
+"Q" = { trigger = "rapid", actuation = 3.2, press = 0.2, release = 0.2, b0 = 170, steps = 0 }
+"1" = { actuation = 0.8 }
+"F1" = { actuation = 0.8 }
+"slot23" = { actuation = 0.01, press = 0.01, release = 0.01, steps = 0 }
+"DOT" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1 }
+"Z" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1 }
+"S" = { trigger = "continuous", actuation = 0.5, press = 0.1, release = 0.1, b0 = 170 }
+"W" = { trigger = "continuous", actuation = 0.5, press = 0.1, release = 0.1, b0 = 170 }
+"2" = { actuation = 0.8 }
+"LALT" = { actuation = 0.8 }
+"slot35" = { actuation = 0.01, press = 0.01, release = 0.01, steps = 0 }
+"X" = { actuation = 0.8 }
+"D" = { trigger = "continuous", actuation = 0.5, press = 0.1, release = 0.1, b0 = 170 }
+"E" = { trigger = "rapid", actuation = 0.5, press = 0.1, release = 0.1 }
+"3" = { actuation = 0.8 }
+"SPC" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1 }
+"slot47" = { actuation = 0.01, press = 0.01, release = 0.01, steps = 0 }
+"C" = { trigger = "rapid", actuation = 0.5, press = 0.1, release = 0.1 }
+"F" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1 }
+"R" = { actuation = 3.2, press = 0.64, release = 0.64, b0 = 170, steps = 0 }
+"4" = { actuation = 0.8 }
+"slot59" = { actuation = 0.01, press = 0.01, release = 0.01, steps = 0 }
+"V" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1 }
+"G" = { actuation = 0.8 }
+"T" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1 }
+"slot68" = { actuation = 0.01, press = 0.01, release = 0.01, steps = 0 }
+"F5" = { actuation = 0.8 }
+"slot71" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"B" = { actuation = 0.8 }
+"Y" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1 }
+"slot80" = { actuation = 0.01, press = 0.01, release = 0.01, steps = 0 }
+"F6" = { actuation = 0.8 }
+"slot83" = { actuation = 0.01, press = 0.01, release = 0.01, steps = 0 }
+"N" = { actuation = 0.8 }
+"slot86" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"U" = { trigger = "rapid", actuation = 0.8, press = 0.1, release = 0.1 }
+"slot92" = { actuation = 0.01, press = 0.01, release = 0.01, steps = 0 }
+"F7" = { actuation = 0.8 }
+"slot95" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"KNOB_PRESS?" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"KNOB_CCW?" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"KNOB_CW?" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"slot99" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"slot100" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"slot101" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"slot102" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"slot103" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"slot104" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"slot105" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"slot106" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"slot107" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"slot108" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"slot109" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"slot110" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"slot111" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"slot112" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"slot113" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"slot114" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"slot115" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"slot116" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"slot117" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"slot118" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"slot119" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"slot120" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"slot121" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"slot122" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"slot123" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"slot124" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"slot125" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"slot126" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+"slot127" = { trigger = "rapid", actuation = 0.8, press = 0.3, release = 0.3, steps = 0 }
+
+[colors]   # per-key RGB
+"*" = "#26001b"
+_tail = "00*128"
+"LSFT" = "#0095ff"
+"TAB" = "#fff200"
+"LCTL" = "#0095ff"
+"slot11" = "#ff002f"
+"slot13" = "#ff002f"
+"A" = "#fff200"
+"Q" = "#fc1616"
+"slot23" = "#ff002f"
+"S" = "#fff200"
+"W" = "#fff200"
+"slot35" = "#ff002f"
+"D" = "#fff200"
+"E" = "#0095ff"
+"SPC" = "#0095ff"
+"slot47" = "#ff002f"
+"ENT" = "#fff200"
+"F" = "#0095ff"
+"R" = "#0095ff"
+"slot59" = "#ff002f"
+"PSCR" = "#fff200"
+"slot68" = "#ff002f"
+"slot71" = "#ff002f"
+"slot80" = "#ff002f"
+"slot83" = "#ff002f"
+"slot86" = "#ff002f"
+"slot92" = "#ff002f"
+"slot95" = "#ff002f"
+"KNOB_PRESS?" = "#000000"
+"KNOB_CCW?" = "#000000"
+"KNOB_CW?" = "#000000"
+"slot99" = "#000000"
+"slot100" = "#000000"
+"slot101" = "#000000"
+"slot102" = "#000000"
+"slot103" = "#000000"
+"slot104" = "#000000"
+"slot105" = "#000000"
+"slot106" = "#000000"
+"slot107" = "#000000"
+"slot108" = "#000000"
+"slot109" = "#000000"
+"slot110" = "#000000"
+"slot111" = "#000000"
+"slot112" = "#000000"
+"slot113" = "#000000"
+"slot114" = "#000000"
+"slot115" = "#000000"
+"slot116" = "#000000"
+"slot117" = "#000000"
+"slot118" = "#000000"
+"slot119" = "#000000"
+"slot120" = "#000000"
+"slot121" = "#000000"
+"slot122" = "#000000"
+"slot123" = "#000000"
+"slot124" = "#000000"
+"slot125" = "#000000"
+"slot126" = "#000000"
+"slot127" = "#000000"

@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+"""Decode / encode NuPhy IO "Mode Config" exports (HE boards, tested on HE80/WH80).
+
+    nuphy_cfg.py decode  export.json  > mode.toml
+    nuphy_cfg.py encode  mode.toml    > export.json
+    nuphy_cfg.py verify  export.json          # check the hash manifest
+    nuphy_cfg.py roundtrip export.json        # decode -> encode must be byte-identical
+
+File format (see FORMAT.md): a JSON object whose values are base64 blobs.
+  c  manifest: base64(JSON {field: sha256(base64 text of that field)})
+  n  mode name, 56 bytes NUL padded        p  plain string (meaning unknown)
+  v  3 bytes "123" (meaning unknown)       f  64 bytes mode settings / lighting
+  k  4 layers x 512 bytes of key actions   r  128 x 8-byte travel records
+  a  per-key RGB, 3 bytes per matrix slot  m  6-byte entries used by 0x9x keys
+  d,t  unknown tables (DKS? toggle?)       h  2048-byte macro region
+Understood parts become readable TOML; the rest is kept as hex so nothing is lost.
+"""
+import base64, hashlib, json, sys, tomllib
+from collections import Counter
+
+ORDER = list("cfkrdmtnhpva")
+SLOTS, LAYER_BYTES = 128, 512
+
+# ---- names -----------------------------------------------------------------
+USAGE = {0x28: "ENT", 0x29: "ESC", 0x2A: "BSPC", 0x2B: "TAB", 0x2C: "SPC", 0x2D: "MINS",
+         0x2E: "EQL", 0x2F: "LBRC", 0x30: "RBRC", 0x31: "BSLS", 0x33: "SCLN", 0x34: "QUOT",
+         0x35: "GRV", 0x36: "COMM", 0x37: "DOT", 0x38: "SLSH", 0x39: "CAPS", 0x46: "PSCR",
+         0x47: "SCRL", 0x48: "PAUS", 0x49: "INS", 0x4A: "HOME", 0x4B: "PGUP", 0x4C: "DEL",
+         0x4D: "END", 0x4E: "PGDN", 0x4F: "RGHT", 0x50: "LEFT", 0x51: "DOWN", 0x52: "UP",
+         0x65: "MENU"}
+USAGE.update({4 + i: c for i, c in enumerate("ABCDEFGHIJKLMNOPQRSTUVWXYZ")})
+USAGE.update({0x1E + i: c for i, c in enumerate("1234567890")})
+USAGE.update({0x3A + i: f"F{i+1}" for i in range(12)})
+USAGE.update({0x68 + i: f"F{i+13}" for i in range(12)})
+MODS = ["LCTL", "LSFT", "LALT", "LGUI", "RCTL", "RSFT", "RALT", "RGUI"]
+CONSUMER = {0xCD: "MPLY", 0xB5: "MNXT", 0xB6: "MPRV", 0xB7: "MSTP", 0xE2: "MUTE", 0xE9: "VOLU",
+            0xEA: "VOLD", 0x6F: "BRIU", 0x70: "BRID", 0x192: "CALC", 0x18A: "MAIL"}
+# f0 <code> 00 keyboard functions (names from yoshintame/nuphyctl, checked on an Air60 HE)
+FUNC = {0x01: "KBD_LOCK", 0x02: "WIN_LOCK", 0x04: "WIN_MODE", 0x05: "MAC_MODE", 0x06: "WIN_MAC",
+        0x07: "FIRMWARE_LOADER", 0x08: "FACTORY_RESET", 0x10: "SIDE_BRIGHTER", 0x11: "SIDE_DIMMER",
+        0x12: "SIDE_SLOWER", 0x13: "SIDE_FASTER", 0x15: "SIDE_COLOR", 0x16: "SIDE_EFFECT",
+        0x2E: "LIGHT_NEXT", 0x2F: "LIGHT_PREV", 0x30: "LIGHT_TOGGLE", 0x32: "LIGHT_BRIGHTER",
+        0x33: "LIGHT_DIMMER", 0x34: "LIGHT_LOOP", 0x35: "LIGHT_OFF", 0x36: "LIGHT_FASTER",
+        0x37: "LIGHT_SLOWER", 0x39: "LIGHT_LEFT", 0x3A: "LIGHT_RIGHT", 0x3C: "COLOR_NEXT",
+        0x3D: "COLOR_PREV", 0x3E: "COLOR_LOOP", 0x51: "MAC_SEARCH", 0x52: "SLEEP",
+        0x53: "SCREENSHOT_AREA", 0x54: "SCREENSHOT", 0xFA: "MODE1", 0xFB: "MODE2", 0xFC: "MODE3",
+        0xFE: "LAYER_SWITCH"}
+R_USAGE = {v: k for k, v in USAGE.items()}
+R_CONS = {v: k for k, v in CONSUMER.items()}
+R_FUNC = {v: k for k, v in FUNC.items()}
+MACRO_MODE = {1: "", 0: ", hold", 0xFF: ", toggle"}
+
+# HE80 matrix slot -> physical key. Derived from the base layer of the exports;
+# entries marked ? are guesses until confirmed on the keyboard.
+POS = {0: "M", 1: "LSFT", 2: "K", 3: "CAPS", 4: "I", 5: "TAB", 6: "8", 7: "GRV", 8: "F8", 9: "ESC",
+       10: "LCTL", 12: "COMM", 14: "L", 15: "A", 16: "O", 17: "Q", 18: "9", 19: "1", 20: "F9",
+       21: "F1", 22: "LGUI", 24: "DOT", 25: "Z", 26: "SCLN", 27: "S", 28: "P", 29: "W", 30: "0",
+       31: "2", 32: "F10", 33: "F2", 34: "LALT", 36: "SLSH", 37: "X", 38: "QUOT", 39: "D",
+       40: "LBRC", 41: "E", 42: "MINS", 43: "3", 44: "F11", 45: "F3", 46: "SPC", 48: "RSFT",
+       49: "C", 50: "ENT", 51: "F", 52: "RBRC", 53: "R", 54: "EQL", 55: "4", 56: "F12", 57: "F4",
+       58: "RALT", 60: "UP", 61: "V", 62: "PSCR", 63: "G", 64: "BSLS", 65: "T", 66: "BSPC",
+       67: "5", 69: "F5", 70: "FN", 72: "DOWN", 73: "B", 74: "DEL", 75: "H", 76: "END", 77: "Y",
+       78: "HOME", 79: "6", 81: "F6", 82: "RCTL", 84: "RGHT", 85: "N", 87: "J", 88: "PGDN",
+       89: "U", 90: "PGUP", 91: "7", 93: "F7", 94: "LEFT", 96: "KNOB_PRESS?", 97: "KNOB_CCW?",
+       98: "KNOB_CW?"}
+def pos(slot): return POS.get(slot, f"slot{slot}")
+R_POS = {v: k for k, v in POS.items()}
+def slot_of(name): return R_POS[name] if name in R_POS else int(name.removeprefix("slot"))
+
+# ---- key actions: 3 bytes [kind, a, b] --------------------------------------
+def action_name(e: bytes) -> str:
+    kind, a, b = e
+    if e == b"\0\0\0": return "NO"
+    if kind == 0x10 and (a or b) and (b == 0 or b in USAGE):
+        return "+".join([MODS[i] for i in range(8) if a >> i & 1] + ([USAGE[b]] if b else []))
+    if kind == 0x30 and (a | b << 8) in CONSUMER: return CONSUMER[a | b << 8]
+    if kind == 0x70 and b in MACRO_MODE: return f"MACRO({a + 1}{MACRO_MODE[b]})"
+    if kind == 0xF0 and a == 0xFF: return f"FN({b})"          # momentary layer, absolute number
+    if kind == 0xF0 and b == 0 and a in FUNC: return FUNC[a]
+    if kind == 0x93: return f"RAPIDSHIFT(entry={a}, partner={pos(b)})"   # NuPhy IO "Rapid Shift"; see [linked]
+    if kind == 0x92: return f"MODTAP(entry={a}, arg={b})"   # [linked] entry is [tap, hold]; arg not understood
+    return "0x" + e.hex()
+
+def action_bytes(s: str) -> bytes:
+    s = s.strip()
+    if s == "NO": return b"\0\0\0"
+    if s.startswith("0x"): return bytes.fromhex(s[2:])
+    if s.startswith("FN("): return bytes([0xF0, 0xFF, int(s[3:-1])])
+    if s.startswith("MACRO("):
+        n, _, mode = s[6:-1].partition(",")
+        return bytes([0x70, int(n) - 1, {"": 1, "hold": 0, "toggle": 0xFF}[mode.strip()]])
+    if s.startswith("RAPIDSHIFT("):
+        kv = dict(p.strip().split("=") for p in s[11:-1].split(","))
+        return bytes([0x93, int(kv["entry"]), slot_of(kv["partner"])])
+    if s.startswith("MODTAP("):
+        kv = dict(p.strip().split("=") for p in s[7:-1].split(","))
+        return bytes([0x92, int(kv["entry"]), int(kv["arg"])])
+    if s in R_CONS: return bytes([0x30, R_CONS[s] & 0xFF, R_CONS[s] >> 8])
+    if s in R_FUNC: return bytes([0xF0, R_FUNC[s], 0])
+    mods = usage = 0
+    for part in s.split("+"):
+        if part in MODS: mods |= 1 << MODS.index(part)
+        else: usage = R_USAGE[part]
+    return bytes([0x10, mods, usage])
+
+# ---- travel: 8 bytes per slot -----------------------------------------------
+TRIG = {0: "normal", 1: "rapid", 2: "continuous"}
+STEP = {0: 10, 1: 5, 2: 1, 3: 10}          # micrometres per unit of RT sensitivity
+def travel_dec(r: bytes) -> dict:
+    w2, w4, w6 = (int.from_bytes(r[i:i + 2], "little") for i in (2, 4, 6))
+    ps, rs = w2 >> 9 & 3, w2 >> 11 & 3
+    d = {"trigger": TRIG.get(r[1] & 15, r[1] & 15),
+         "actuation": ((w2 & 511) + 1) / 100,
+         "press": round(((w4 & 511) + 1) * STEP[ps] / 1000, 3),
+         "release": round(((w6 & 511) + 1) * STEP[rs] / 1000, 3),
+         "upper_deadzone": (w4 >> 9) and ((w4 >> 9) + 1) / 100,
+         "lower_deadzone": (w6 >> 9) and ((w6 >> 9) + 1) / 100,
+         # bits not understood yet, kept verbatim: byte0 (switch type | mark<<5),
+         # snap-tap priority nibble, step selectors + top bits of byte 3
+         "b0": r[0], "snap_prio": r[1] >> 4, "steps": w2 >> 9}
+    return d
+
+def travel_enc(d: dict) -> bytes:
+    trig = {v: k for k, v in TRIG.items()}.get(d["trigger"], d["trigger"])
+    ps, rs = d["steps"] & 3, d["steps"] >> 2 & 3
+    dz = lambda mm: 0 if not mm else round(mm * 100) - 1
+    w2 = (round(d["actuation"] * 100) - 1) | d["steps"] << 9
+    w4 = (round(d["press"] * 1000 / STEP[ps]) - 1) | dz(d["upper_deadzone"]) << 9
+    w6 = (round(d["release"] * 1000 / STEP[rs]) - 1) | dz(d["lower_deadzone"]) << 9
+    return bytes([d["b0"], d["snap_prio"] << 4 | trig]) + b"".join(w.to_bytes(2, "little") for w in (w2, w4, w6))
+
+# ---- TOML helpers -------------------------------------------------------------
+def q(s): return json.dumps(s)
+def inline(d): return "{ " + ", ".join(f"{k} = {q(v) if isinstance(v, str) else v}" for k, v in d.items()) + " }"
+def rle_hex(b: bytes) -> str:
+    """hex, with long single-byte runs as `xx*count` so zero tables stay short"""
+    out, i = [], 0
+    while i < len(b):
+        j = i
+        while j < len(b) and b[j] == b[i]: j += 1
+        if j - i >= 8: out.append(f"{b[i]:02x}*{j - i}"); i = j
+        else: out.append(f"{b[i]:02x}"); i += 1
+    return " ".join(out)
+def un_rle(s: str) -> bytes:
+    out = bytearray()
+    for tok in s.split():
+        h, _, n = tok.partition("*")
+        out += bytes.fromhex(h) * int(n or 1)
+    return bytes(out)
+
+# ---- decode ---------------------------------------------------------------------
+def load(path):
+    doc = json.load(open(path))
+    raw = {k: (v if k == "p" else base64.b64decode(v)) for k, v in doc.items()}
+    return doc, raw
+
+def decode(path) -> str:
+    doc, raw = load(path)
+    assert list(doc) == ORDER, f"unexpected fields {list(doc)}"
+    L = ["# NuPhy mode config, decoded by nuphy_cfg.py. Hex values are parts not understood yet.",
+         f"name = {q(raw['n'].rstrip(b'\0').decode())}",
+         f"p = {q(raw['p'])}", f"v = {q(raw['v'].decode())}", "",
+         "[raw]", f"settings_f = {q(raw['f'].hex(' '))}"]
+    for k in "dth": L.append(f"{k} = {q(rle_hex(raw[k]))}")
+    L += ["", "# 6-byte entries (two key actions) used by MODTAP [tap, hold] and RAPIDSHIFT [this key, partner] keys",
+          "[linked]"]
+    m = raw["m"]
+    for i in range(len(m) // 6):
+        e = m[i * 6:i * 6 + 6]
+        if any(e): L.append(f"{i} = [{q(action_name(e[:3]))}, {q(action_name(e[3:]))}]")
+    L.append(f"tail = {q(m[len(m) // 6 * 6:].hex())}")
+    k = raw["k"]
+    for layer in range(len(k) // LAYER_BYTES):
+        blk = k[layer * LAYER_BYTES:(layer + 1) * LAYER_BYTES]
+        ents = [blk[i * 3:i * 3 + 3] for i in range(SLOTS)]
+        n = SLOTS                      # trailing slots the app pads with a filler value
+        while n and ents[n - 1] == ents[-1]: n -= 1
+        L += ["", f"[layer{layer}]   # 0 = base, 1 = Fn, 2..3 = further Fn layers",
+              f"_fill = [{n}, {q(ents[-1].hex())}]   # slots from this one on hold this filler",
+              f"_tail = {q(rle_hex(blk[SLOTS * 3:]))}"]
+        for i, e in enumerate(ents[:n]):
+            if e != b"\0\0\0": L.append(f"{q(pos(i))} = {q(action_name(e))}")
+    recs = [raw["r"][i * 8:i * 8 + 8] for i in range(SLOTS)]
+    common = Counter(recs).most_common(1)[0][0]
+    base = travel_dec(common)
+    L += ["", "[travel]   # millimetres; \"*\" is the default, other rows list only what differs from it",
+          f'"*" = {inline(base)}']
+    for i, r in enumerate(recs):
+        if r != common: L.append(f"{q(pos(i))} = {inline({k: v for k, v in travel_dec(r).items() if v != base[k]})}")
+    a = raw["a"]
+    cols = [a[i * 3:i * 3 + 3] for i in range(SLOTS)]
+    ccommon = Counter(cols).most_common(1)[0][0]
+    L += ["", "[colors]   # per-key RGB", f'"*" = {q("#" + ccommon.hex())}',
+          f"_tail = {q(rle_hex(a[SLOTS * 3:]))}"]
+    for i, c in enumerate(cols):
+        if c != ccommon: L.append(f"{q(pos(i))} = {q('#' + c.hex())}")
+    return "\n".join(L) + "\n"
+
+# ---- encode ---------------------------------------------------------------------
+def encode(text: str) -> str:
+    t = tomllib.loads(text)
+    raw = {"n": t["name"].encode().ljust(56, b"\0"), "p": t["p"], "v": t["v"].encode(),
+           "f": bytes.fromhex(t["raw"]["settings_f"])}
+    for k in "dth": raw[k] = un_rle(t["raw"][k])
+    m = bytearray(256)
+    for key, val in t["linked"].items():
+        if key != "tail": m[int(key) * 6:int(key) * 6 + 6] = action_bytes(val[0]) + action_bytes(val[1])
+    m[252:] = bytes.fromhex(t["linked"]["tail"])
+    raw["m"] = bytes(m)
+    kb = bytearray()
+    for layer in range(4):
+        tbl = t[f"layer{layer}"]; blk = bytearray(SLOTS * 3)
+        n, fill = tbl["_fill"]; blk[n * 3:] = bytes.fromhex(fill) * (SLOTS - n)
+        for key, val in tbl.items():
+            if key[0] != "_": s = slot_of(key); blk[s * 3:s * 3 + 3] = action_bytes(val)
+        kb += blk + un_rle(tbl["_tail"])
+    raw["k"] = bytes(kb)
+    tr = t["travel"]; rb = bytearray(travel_enc(tr["*"]) * SLOTS)
+    for key, val in tr.items():
+        if key != "*": s = slot_of(key); rb[s * 8:s * 8 + 8] = travel_enc({**tr["*"], **val})
+    raw["r"] = bytes(rb)
+    co = t["colors"]; ab = bytearray(bytes.fromhex(co["*"][1:]) * SLOTS)
+    for key, val in co.items():
+        if key not in ("*", "_tail"): s = slot_of(key); ab[s * 3:s * 3 + 3] = bytes.fromhex(val[1:])
+    raw["a"] = bytes(ab) + un_rle(co["_tail"])
+    out = {k: (raw[k] if k == "p" else base64.b64encode(raw[k]).decode()) for k in ORDER[1:]}
+    manifest = {k: hashlib.sha256(v.encode()).hexdigest() for k, v in out.items()}
+    c = base64.b64encode(json.dumps(manifest, separators=(",", ":")).encode()).decode()
+    return json.dumps({"c": c, **out}, indent=2)
+
+def verify(path) -> bool:
+    doc, _ = load(path)
+    manifest = json.loads(base64.b64decode(doc["c"]))
+    bad = [k for k, h in manifest.items() if hashlib.sha256(doc[k].encode()).hexdigest() != h]
+    print("manifest ok" if not bad else f"hash mismatch: {bad}")
+    return not bad
+
+def main():
+    cmd, path = sys.argv[1], sys.argv[2]
+    if cmd == "decode": sys.stdout.write(decode(path))
+    elif cmd == "encode": sys.stdout.write(encode(open(path).read()))
+    elif cmd == "verify": sys.exit(0 if verify(path) else 1)
+    elif cmd == "roundtrip":
+        same = json.loads(encode(decode(path))) == json.load(open(path))
+        text_same = encode(decode(path)) == open(path).read()
+        print(f"fields identical: {same}; file bytes identical: {text_same}")
+        sys.exit(0 if same else 1)
+    else: sys.exit(__doc__)
+
+if __name__ == "__main__":
+    main()
