@@ -67,17 +67,15 @@ Vol+ (knob, order guessed).
 | byte | meaning | source |
 | --- | --- | --- |
 | 3 | checksum: sum of bytes 4..61, mod 256 | confirmed on all 8 samples |
-| 12 | bit 5 set in the "60 tick" export (0x01 -> 0x21) | observed once |
-| 14 | key lockouts: bit 0 disable Win, bit 1 disable Alt+Tab, bit 2 disable Alt+F4 | confirmed if the three exports were cumulative (01, 05, 07) |
-| 15 | low nibble 4 -> 6 in the "60 tick" export; high nibble 0 -> 6 in the "mid stabilization" export | observed once each |
-| 16 | backlight effect: 0 with per-key colours in use, 9 after picking Galaxy (numbers appear to follow the effect list in nuphyctl's docs) | confirmed for 0 and 9 |
-| 17 | backlight brightness, 0..100; the Tachyon export differs from its neighbour only here (100 -> 0) | confirmed (100 -> 43) |
-| 33 | 0 -> 0x28 when the front light was set to Comet | observed once |
-| 22-24, 37-39 | look like RGB colours (side light? effect colour?) | guess |
+| 12 | bit 5 set with Tick Rate = 60 (0x01 -> 0x21); UI choices are No / 30 / 60 | observed once |
+| 14 | key lockouts: bit 0 disable Win, bit 1 disable Alt+Tab, bit 2 disable Alt+F4 | confirmed (cumulative exports 01, 05, 07) |
+| 15 | low nibble 4 -> 6 in the "60 tick" export; 0x04 -> 0x66 with Anti-Wobbliness = Intermediate (UI choices Low / Intermediate / High) | observed once each, encoding unclear |
+| 16-24 | backlight block: effect, brightness (0..100), speed, direction, colour mode (1 = custom colour), palette, R, G, B. Effect 0 = per-key colours, 9 = Galaxy. Turning Tachyon Mode on set brightness to 0 and changed nothing else in the file | field order borrowed from nuphyctl; effect, brightness and colour confirmed |
+| 32-39 | front light block: effect (5 = Comet; UI order Time, Neon, Static, Breathe, Light Spin, Comet), brightness (40 = 40%), speed, colour mode (0 = custom colour, the reverse of the backlight), palette, R, G, B | brightness and colour confirmed against the UI; rest borrowed |
 | 40 | 0x28, 0x25, 0x24 across one evening, then 0x64 (100) in a later batch: battery percent | likely |
 | 62-63 | 0x0058 in the export made right after recording a macro (= end offset of macro data), 0 otherwise | observed once |
 
-Everything else is unknown; the tool keeps the block as hex and only patches bytes 3, 14, 16, 17.
+Everything else is unknown; the tool keeps the block as hex and patches only the bytes named above as confirmed or borrowed.
 
 ## `h` macros (layout borrowed, confirmed on one macro)
 
@@ -102,5 +100,5 @@ VALORANT only the Rapid Shift / Mod-Tap keys and R carry it. Meaning unknown.
 
 ## Open questions
 
-- Rest of `f` (tick rate and stabilization encoding, front/side light block around bytes 32-39); `p`, `v`; size of `t` entries; third byte of Mod-Tap and DKS keys; DKS hold bits; the `r` mark.
+- Rest of `f` (tick rate and stabilization encoding, speed scales of the two light blocks); `p`, `v`; size of `t` entries; third byte of Mod-Tap and DKS keys; DKS hold bits; the `r` mark.
 - Knob slot order (slots 96..98).

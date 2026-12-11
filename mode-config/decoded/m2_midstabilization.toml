@@ -3,9 +3,25 @@ name = ""
 p = "18"
 v = "123"
 
-[settings]   # effect/brightness/disable override bytes 16/17/14 of raw; byte 3 (checksum) is recomputed
-effect = 9   # backlight effect number, 0 = per-key colours, 9 = Galaxy, ...
-brightness = 100   # backlight, 0..100
+# Lighting and mode settings: these override bytes of settings.raw; its checksum is recomputed
+[backlight]   # effect 0 = per-key colours ([colors]), 9 = Galaxy, ...
+effect = 9
+brightness = 100
+speed = 4
+direction = 0
+color_mode = 1
+palette = 0
+color = "#22caff"
+
+[frontlight]   # effect 0 Time, 1 Neon, 2 Static, 3 Breathe, 4 Light Spin, 5 Comet
+effect = 5
+brightness = 0
+speed = 1
+color_mode = 0
+palette = 0
+color = "#0095ff"
+
+[settings]
 disable = []   # any of ['win', 'alt_tab', 'alt_f4']
 raw = "aa 05 00 97 36 40 00 00 50 04 aa bb 01 86 00 66 09 64 04 00 01 00 22 ca ff bb 00 00 80 00 ff d0 05 00 01 00 00 00 95 ff 64 00 00 00 00 01 3c 00 06 1f 04 10 10 10 10 10 10 10 10 10 10 10 00 00"
 

@@ -139,6 +139,15 @@ def travel_enc(d: dict) -> bytes:
 
 # ---- settings block f (64 bytes): only a few bytes understood -----------------
 def f_sum(f: bytes) -> int: return sum(f[4:62]) & 0xFF      # byte 3 = sum of bytes 4..61
+# light blocks inside f: field -> offset; colour is 3 bytes RGB
+BACK = {"effect": 16, "brightness": 17, "speed": 18, "direction": 19, "color_mode": 20, "palette": 21, "color": 22}
+FRONT = {"effect": 32, "brightness": 33, "speed": 34, "color_mode": 35, "palette": 36, "color": 37}
+def light_lines(f, spec):
+    return [f'{k} = {q("#" + f[o:o + 3].hex())}' if k == "color" else f"{k} = {f[o]}" for k, o in spec.items()]
+def light_patch(f, spec, tbl):
+    for k, o in spec.items():
+        if k == "color": f[o:o + 3] = bytes.fromhex(tbl[k][1:])
+        else: f[o] = tbl[k]
 DISABLE = ["win", "alt_tab", "alt_f4"]                      # byte 14 bits 0, 1, 2
 
 # ---- macros (h): 32 u16 offsets, then 4-byte steps [delay_lo, delay_hi, flags, code]
@@ -217,9 +226,12 @@ def decode(path) -> str:
     L = ["# NuPhy mode config, decoded by nuphy_cfg.py. Hex values are parts not understood yet.",
          f"name = {q(raw['n'].rstrip(b'\0').decode())}",
          f"p = {q(raw['p'])}", f"v = {q(raw['v'].decode())}", "",
-         "[settings]   # effect/brightness/disable override bytes 16/17/14 of raw; byte 3 (checksum) is recomputed",
-         f"effect = {raw['f'][16]}   # backlight effect number, 0 = per-key colours, 9 = Galaxy, ...",
-         f"brightness = {raw['f'][17]}   # backlight, 0..100",
+         "# Lighting and mode settings: these override bytes of settings.raw; its checksum is recomputed",
+         "[backlight]   # effect 0 = per-key colours ([colors]), 9 = Galaxy, ...",
+         *light_lines(raw["f"], BACK), "",
+         "[frontlight]   # effect 0 Time, 1 Neon, 2 Static, 3 Breathe, 4 Light Spin, 5 Comet",
+         *light_lines(raw["f"], FRONT), "",
+         "[settings]",
          f"disable = {json.dumps([n for i, n in enumerate(DISABLE) if raw['f'][14] >> i & 1])}   # any of {DISABLE}",
          f"raw = {q(raw['f'].hex(' '))}", "",
          "# Toggle keys, used by TOGGLE(entry=n): [action that is latched, 4th byte (unknown)]", "[toggle]"]
@@ -282,7 +294,7 @@ def encode(text: str) -> str:
     for key, (act, x) in t.get("toggle", {}).items(): tb[int(key) * 4:int(key) * 4 + 4] = action_bytes(act) + bytes([x])
     raw["t"] = bytes(tb)
     f = bytearray(bytes.fromhex(t["settings"]["raw"]))
-    f[16], f[17] = t["settings"]["effect"], t["settings"]["brightness"]
+    light_patch(f, BACK, t["backlight"]); light_patch(f, FRONT, t["frontlight"])
     f[14] = (f[14] & ~7) | sum(1 << DISABLE.index(n) for n in t["settings"]["disable"])
     f[3] = f_sum(f); raw["f"] = bytes(f)
     raw["h"] = macros_enc(t["macros"]) if "macros" in t else un_rle(t["raw"]["h"])
