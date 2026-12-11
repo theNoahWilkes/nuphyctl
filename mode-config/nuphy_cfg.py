@@ -12,7 +12,7 @@ File format (see FORMAT.md): a JSON object whose values are base64 blobs.
   v  3 bytes "123" (meaning unknown)       f  64 bytes mode settings / lighting
   k  4 layers x 512 bytes of key actions   r  128 x 8-byte travel records
   a  per-key RGB, 3 bytes per matrix slot  m  6-byte entries used by 0x9x keys
-  d,t  unknown tables (DKS? toggle?)       h  2048-byte macro region
+  d  DKS entries, 24 bytes each   t  unknown   h  2048-byte macro region
 Understood parts become readable TOML; the rest is kept as hex so nothing is lost.
 """
 import base64, hashlib, json, sys, tomllib
@@ -78,6 +78,7 @@ def action_name(e: bytes) -> str:
     if kind == 0xF0 and a == 0xFF: return f"FN({b})"          # momentary layer, absolute number
     if kind == 0xF0 and b == 0 and a in FUNC: return FUNC[a]
     if kind == 0x93: return f"RAPIDSHIFT(entry={a}, partner={pos(b)})"   # NuPhy IO "Rapid Shift"; see [linked]
+    if kind == 0x90: return f"DKS(entry={a}, arg={b})"      # see [dks]
     if kind == 0x92: return f"MODTAP(entry={a}, arg={b})"   # [linked] entry is [tap, hold]; arg not understood
     return "0x" + e.hex()
 
@@ -92,6 +93,9 @@ def action_bytes(s: str) -> bytes:
     if s.startswith("RAPIDSHIFT("):
         kv = dict(p.strip().split("=") for p in s[11:-1].split(","))
         return bytes([0x93, int(kv["entry"]), slot_of(kv["partner"])])
+    if s.startswith("DKS("):
+        kv = dict(p.strip().split("=") for p in s[4:-1].split(","))
+        return bytes([0x90, int(kv["entry"]), int(kv["arg"])])
     if s.startswith("MODTAP("):
         kv = dict(p.strip().split("=") for p in s[7:-1].split(","))
         return bytes([0x92, int(kv["entry"]), int(kv["arg"])])
@@ -129,6 +133,54 @@ def travel_enc(d: dict) -> bytes:
     w6 = (round(d["release"] * 1000 / STEP[rs]) - 1) | dz(d["lower_deadzone"]) << 9
     return bytes([d["b0"], d["snap_prio"] << 4 | trig]) + b"".join(w.to_bytes(2, "little") for w in (w2, w4, w6))
 
+# ---- settings block f (64 bytes): only a few bytes understood -----------------
+def f_sum(f: bytes) -> int: return sum(f[4:62]) & 0xFF      # byte 3 = sum of bytes 4..61
+
+# ---- macros (h): 32 u16 offsets, then 4-byte steps [delay_lo, delay_hi, flags, code]
+M_COUNT, M_HDR = 32, 64
+def step_name(st: bytes) -> str:
+    delay, flags, code = st[0] | st[1] << 8, st[2], st[3]
+    kind = flags & 0x3F
+    if kind == 2 and code in USAGE: key = USAGE[code]
+    elif kind == 1 and bin(code).count("1") == 1: key = MODS[code.bit_length() - 1]
+    else: key = f"CODE({kind},{code})"
+    return f"{key} {'down' if flags & 0x40 else 'up'} {delay}"
+def step_bytes(s: str, last: bool) -> bytes:
+    key, way, delay = s.split()
+    if key.startswith("CODE("): kind, code = (int(x) for x in key[5:-1].split(","))
+    elif key in MODS: kind, code = 1, 1 << MODS.index(key)
+    else: kind, code = 2, R_USAGE[key]
+    return int(delay).to_bytes(2, "little") + bytes([kind | (0x40 if way == "down" else 0) | (0x80 if last else 0), code])
+def macros_dec(h: bytes):
+    """{number: [steps]} with 1-based numbers, or None when the region is not in the layout we write"""
+    offs = [int.from_bytes(h[i * 2:i * 2 + 2], "little") for i in range(M_COUNT)]
+    out, end = {}, max(offs)
+    for i, o in enumerate(offs):
+        if o == end or o < M_HDR: continue
+        steps = []
+        while o + 4 <= len(h):
+            st = h[o:o + 4]; steps.append(step_name(st)); o += 4
+            if st[2] & 0x80: break
+        out[str(i + 1)] = steps
+    return out if out and macros_enc(out) == h else None
+def macros_enc(macros: dict) -> bytes:
+    body, offs = b"", {}
+    for n in sorted(macros, key=int):
+        offs[int(n) - 1] = M_HDR + len(body)
+        steps = macros[n]
+        body += b"".join(step_bytes(st, i == len(steps) - 1) for i, st in enumerate(steps))
+    end = M_HDR + len(body)                       # unused macros point just past the data
+    hdr = b"".join(offs.get(i, end).to_bytes(2, "little") for i in range(M_COUNT))
+    return (hdr + body).ljust(2048, b"\0")
+
+# ---- DKS (d): 24-byte entries: 4 travel points, then 4 x [3-byte action, u16 phase mask]
+DKS_LEN = 24
+def dks_dec(e: bytes) -> dict:
+    return {"points": list(e[:4]),
+            "keys": [[action_name(e[4 + i * 5:7 + i * 5]), int.from_bytes(e[7 + i * 5:9 + i * 5], "little")] for i in range(4)]}
+def dks_enc(d: dict) -> bytes:
+    return bytes(d["points"]) + b"".join(action_bytes(a) + m.to_bytes(2, "little") for a, m in d["keys"])
+
 # ---- TOML helpers -------------------------------------------------------------
 def q(s): return json.dumps(s)
 def inline(d): return "{ " + ", ".join(f"{k} = {q(v) if isinstance(v, str) else v}" for k, v in d.items()) + " }"
@@ -160,8 +212,24 @@ def decode(path) -> str:
     L = ["# NuPhy mode config, decoded by nuphy_cfg.py. Hex values are parts not understood yet.",
          f"name = {q(raw['n'].rstrip(b'\0').decode())}",
          f"p = {q(raw['p'])}", f"v = {q(raw['v'].decode())}", "",
-         "[raw]", f"settings_f = {q(raw['f'].hex(' '))}"]
-    for k in "dth": L.append(f"{k} = {q(rle_hex(raw[k]))}")
+         "[settings]   # effect/brightness override bytes 16/17 of raw; byte 3 (checksum) is recomputed",
+         f"effect = {raw['f'][16]}   # backlight effect number, 0 = per-key colours, 9 = Galaxy, ...",
+         f"brightness = {raw['f'][17]}   # backlight, 0..100",
+         f"raw = {q(raw['f'].hex(' '))}", "",
+         "[raw]", f"t = {q(rle_hex(raw['t']))}"]
+    assert raw["f"][3] == f_sum(raw["f"]), "settings checksum rule does not hold for this file"
+    mac = macros_dec(raw["h"])
+    if mac is None: L.append(f"h = {q(rle_hex(raw['h']))}")
+    else:
+        L += ["", "[macros]   # steps: KEY down|up delay_ms. Bind with MACRO(n)"]
+        L += [f"{n} = [{', '.join(q(st) for st in steps)}]" for n, steps in mac.items()]
+    d = raw["d"]
+    L += ["", "# Dynamic Keystroke entries, used by DKS(entry=n) keys. points: 4 travel points in 0.1 mm",
+          "# (press, bottom, release from bottom, release). keys: [action, phase mask], mask bit 0 = fires at",
+          "# point 1, bit 3 = point 2, bit 6 = point 3, bit 9 = point 4 (other bits not understood yet)", "[dks]"]
+    for i in range(len(d) // DKS_LEN):
+        e = d[i * DKS_LEN:(i + 1) * DKS_LEN]
+        if any(e): L.append(f"{i} = {{ points = {list(e[:4])}, keys = {json.dumps(dks_dec(e)['keys'])} }}")
     L += ["", "# 6-byte entries (two key actions) used by MODTAP [tap, hold] and RAPIDSHIFT [this key, partner] keys",
           "[linked]"]
     m = raw["m"]
@@ -200,8 +268,14 @@ def decode(path) -> str:
 def encode(text: str) -> str:
     t = tomllib.loads(text)
     raw = {"n": t["name"].encode().ljust(56, b"\0"), "p": t["p"], "v": t["v"].encode(),
-           "f": bytes.fromhex(t["raw"]["settings_f"])}
-    for k in "dth": raw[k] = un_rle(t["raw"][k])
+           "t": un_rle(t["raw"]["t"])}
+    f = bytearray(bytes.fromhex(t["settings"]["raw"]))
+    f[16], f[17] = t["settings"]["effect"], t["settings"]["brightness"]
+    f[3] = f_sum(f); raw["f"] = bytes(f)
+    raw["h"] = macros_enc(t["macros"]) if "macros" in t else un_rle(t["raw"]["h"])
+    d = bytearray(768)
+    for key, val in t.get("dks", {}).items(): d[int(key) * DKS_LEN:(int(key) + 1) * DKS_LEN] = dks_enc(val)
+    raw["d"] = bytes(d)
     m = bytearray(256)
     for key, val in t["linked"].items():
         if key != "tail": m[int(key) * 6:int(key) * 6 + 6] = action_bytes(val[0]) + action_bytes(val[1])
